@@ -1,0 +1,7 @@
+# Os Dockerfiles de desenvolvimento não copiam código; isto só deixa o contexto leve.
+.git
+**/node_modules
+**/dist
+bin
+.env
+.env.*

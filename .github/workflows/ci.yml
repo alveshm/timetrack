@@ -47,6 +47,24 @@ jobs:
       - name: Build
         run: make build-web
 
+  docker:
+    name: Ambiente Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir com make up
+        run: make up
+      - name: Health pelo proxy do Vite
+        run: curl -fsS http://localhost:5173/api/v1/health
+      - name: Página do web
+        run: curl -fsS http://localhost:5173/ | grep -q '<div id="root">'
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+      - name: Derrubar
+        if: always()
+        run: docker compose down -v
+
   contract:
     name: Código gerado em dia
     runs-on: ubuntu-latest

@@ -43,19 +43,42 @@ dev-worker: ## Roda só o worker
 dev-web: ## Roda só o frontend (Vite)
 	pnpm --filter @timetrack/web dev
 
+## ---------- Docker (só precisa de Docker instalado) ----------
+
+.PHONY: up
+up: ## Sobe tudo em contêineres com hot reload (web :5173, API :8080)
+	$(COMPOSE) up -d --build --wait
+	@echo ""
+	@echo "  Web: http://localhost:$${WEB_PORT:-5173}"
+	@echo "  API: http://localhost:$${API_PORT:-8080}/api/v1/health"
+	@echo "  Logs: make logs   ·   Parar: make down"
+
+.PHONY: down
+down: ## Para os contêineres (mantém os dados)
+	$(COMPOSE) down
+
+.PHONY: logs
+logs: ## Acompanha os logs dos contêineres
+	$(COMPOSE) logs -f --tail=100
+
+.PHONY: ps
+ps: ## Mostra o estado dos contêineres
+	$(COMPOSE) ps
+
 ## ---------- Banco ----------
 
 .PHONY: db-up
-db-up: ## Sobe o Postgres e espera ficar pronto
+db-up: ## Sobe só o Postgres e espera ficar pronto
 	$(COMPOSE) up -d --wait postgres
 
 .PHONY: db-down
-db-down: ## Para o Postgres (mantém os dados)
+db-down: ## Para os contêineres (mantém os dados)
 	$(COMPOSE) down
 
 .PHONY: db-reset
-db-reset: ## Apaga o volume do Postgres e sobe de novo
-	$(COMPOSE) down -v
+db-reset: ## Apaga só o volume do Postgres e sobe o banco de novo
+	$(COMPOSE) rm -s -f postgres
+	docker volume rm -f timetrack_postgres-data
 	$(COMPOSE) up -d --wait postgres
 
 .PHONY: psql

@@ -13,23 +13,53 @@ Este repositório é um monorepo:
 | `backend/internal/api` | Código gerado pelo oapi-codegen e handlers |
 | `apps/web` | Frontend React + Vite + TanStack Query |
 | `packages/api-client` | Cliente TypeScript tipado gerado do contrato |
-| `docker-compose.yml` | Postgres 16 para desenvolvimento |
+| `docker-compose.yml` | Ambiente local: Postgres 16, API, worker e web |
+| `backend/Dockerfile`, `apps/web/Dockerfile` | Imagens de desenvolvimento com hot reload |
 
-## Pré-requisitos
+## Começando com Docker (recomendado)
+
+Só precisa de Docker com Compose v2 (Docker Desktop, OrbStack ou Docker Engine).
+Não é preciso instalar Go nem Node.
+
+```bash
+make up      # ou: docker compose up -d --build --wait
+```
+
+Depois abra http://localhost:5173. A página mostra o estado da API e do banco.
+
+Os quatro serviços (Postgres, API, worker e web) rodam em contêineres com o
+código montado da sua máquina, então editar um arquivo recarrega sozinho: o Go
+recompila pelo [air](https://github.com/air-verse/air) e o Vite faz hot reload.
+A primeira subida leva alguns minutos porque baixa os módulos Go e roda o
+`pnpm install`; as seguintes usam os volumes de cache e sobem em segundos.
+
+| Comando | O que faz |
+| --- | --- |
+| `make up` | Sobe tudo e espera ficar saudável |
+| `make logs` | Acompanha os logs (`docker compose logs -f api` para um só) |
+| `make ps` | Mostra o estado dos contêineres |
+| `make down` | Para tudo e mantém os dados |
+| `make db-reset` | Apaga só os dados do Postgres |
+
+Se uma porta já estiver em uso, troque no `.env`: `WEB_PORT`, `API_PORT` ou
+`POSTGRES_PORT`. Sem `make` (por exemplo no Windows), use os comandos
+`docker compose` equivalentes.
+
+## Começando sem Docker para API e web
+
+Para rodar API, worker e web direto na máquina, com só o Postgres no Docker:
 
 - Go 1.24+
 - Node 22+ e pnpm 10 (`corepack enable`)
 - Docker com Compose v2
 
-## Começando
-
 ```bash
 cp .env.example .env   # opcional; os padrões já servem para desenvolvimento
 make setup             # instala dependências de Node e Go
-make dev               # sobe Postgres, API, worker e web
+make dev               # sobe o Postgres no Docker e API, worker e web localmente
 ```
 
-Depois abra http://localhost:5173. A página mostra o estado da API e do banco.
+Pare o `make up` antes, porque os dois usam as mesmas portas.
 
 | Serviço | Endereço |
 | --- | --- |
@@ -47,9 +77,10 @@ Rode `make help` para a lista completa. Os principais:
 
 | Comando | O que faz |
 | --- | --- |
-| `make dev` | Sobe tudo. `Ctrl+C` para a API, o worker e o web |
-| `make dev-api`, `make dev-worker`, `make dev-web` | Sobe uma parte só |
-| `make db-up`, `make db-down`, `make db-reset`, `make psql` | Gerencia o Postgres local |
+| `make up`, `make down`, `make logs`, `make ps` | Ambiente completo em contêineres |
+| `make dev` | Sobe tudo na máquina. `Ctrl+C` para a API, o worker e o web |
+| `make dev-api`, `make dev-worker`, `make dev-web` | Sobe uma parte só na máquina |
+| `make db-up`, `make db-reset`, `make psql` | Gerencia o Postgres local |
 | `make generate` | Regera Go e TypeScript a partir de `api/openapi.yaml` |
 | `make lint`, `make test`, `make build` | Qualidade e build |
 | `make ci` | Roda o mesmo que o CI |
