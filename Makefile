@@ -1,0 +1,120 @@
+# Timetrack: comandos do dia a dia. Rode `make help` para a lista.
+
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+-include .env
+export
+
+BACKEND   := backend
+VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT    ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+LDFLAGS   := -s -w \
+	-X github.com/alveshm/timetrack/backend/internal/buildinfo.Version=$(VERSION) \
+	-X github.com/alveshm/timetrack/backend/internal/buildinfo.Commit=$(COMMIT)
+COMPOSE   := docker compose
+
+.PHONY: help
+help: ## Lista os comandos
+	@awk 'BEGIN {FS = ":.*##"} /^[a-zA-Z_-]+:.*##/ {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+## ---------- Setup ----------
+
+.PHONY: setup
+setup: ## Instala as dependências de Node e Go
+	pnpm install --frozen-lockfile
+	cd $(BACKEND) && go mod download
+
+## ---------- Desenvolvimento ----------
+
+.PHONY: dev
+dev: db-up ## Sobe Postgres, API (:8080), worker e web (:5173)
+	@$(MAKE) --no-print-directory -j3 dev-api dev-worker dev-web
+
+.PHONY: dev-api
+dev-api: ## Roda só a API
+	cd $(BACKEND) && go run -ldflags "$(LDFLAGS)" ./cmd/api
+
+.PHONY: dev-worker
+dev-worker: ## Roda só o worker
+	cd $(BACKEND) && go run -ldflags "$(LDFLAGS)" ./cmd/worker
+
+.PHONY: dev-web
+dev-web: ## Roda só o frontend (Vite)
+	pnpm --filter @timetrack/web dev
+
+## ---------- Banco ----------
+
+.PHONY: db-up
+db-up: ## Sobe o Postgres e espera ficar pronto
+	$(COMPOSE) up -d --wait postgres
+
+.PHONY: db-down
+db-down: ## Para o Postgres (mantém os dados)
+	$(COMPOSE) down
+
+.PHONY: db-reset
+db-reset: ## Apaga o volume do Postgres e sobe de novo
+	$(COMPOSE) down -v
+	$(COMPOSE) up -d --wait postgres
+
+.PHONY: psql
+psql: ## Abre um psql no banco local
+	$(COMPOSE) exec postgres psql -U timetrack -d timetrack
+
+## ---------- Contrato ----------
+
+.PHONY: generate
+generate: ## Gera o código Go e os tipos TS a partir de api/openapi.yaml
+	cd $(BACKEND) && go generate ./...
+	pnpm generate
+
+.PHONY: check-generated
+check-generated: generate ## Falha se o código gerado não estiver commitado
+	@git diff --exit-code -- $(BACKEND) packages/api-client \
+		|| (echo "Código gerado desatualizado: rode 'make generate' e faça commit." && exit 1)
+
+## ---------- Qualidade ----------
+
+.PHONY: lint
+lint: lint-go lint-web ## Roda todos os linters
+
+.PHONY: lint-go
+lint-go:
+	@unformatted=$$(gofmt -l $(BACKEND)); \
+	if [ -n "$$unformatted" ]; then echo "Arquivos sem gofmt:"; echo "$$unformatted"; exit 1; fi
+	cd $(BACKEND) && go vet ./...
+
+.PHONY: lint-web
+lint-web:
+	pnpm lint
+	pnpm typecheck
+
+.PHONY: test
+test: test-go test-web ## Roda todos os testes
+
+.PHONY: test-go
+test-go:
+	cd $(BACKEND) && go test -race ./...
+
+.PHONY: test-web
+test-web:
+	pnpm test
+
+## ---------- Build ----------
+
+.PHONY: build
+build: build-go build-web ## Compila api, worker e web para bin/ e apps/web/dist
+
+.PHONY: build-go
+build-go:
+	mkdir -p bin
+	cd $(BACKEND) && CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o ../bin/api ./cmd/api
+	cd $(BACKEND) && CGO_ENABLED=0 go build -ldflags "$(LDFLAGS)" -o ../bin/worker ./cmd/worker
+
+.PHONY: build-web
+build-web:
+	pnpm build
+
+.PHONY: ci
+ci: lint test build check-generated ## O mesmo que o CI roda

@@ -1,0 +1,106 @@
+// Package httpserver monta o roteador HTTP da API com os middlewares comuns.
+package httpserver
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"time"
+
+	"github.com/alveshm/timetrack/backend/internal/api"
+)
+
+// BasePath é o prefixo de todas as rotas do contrato OpenAPI.
+const BasePath = "/api/v1"
+
+// New devolve o handler raiz: rotas do contrato em /api/v1, a especificação em
+// /api/v1/openapi.json e /healthz para a sonda de liveness do contêiner.
+func New(logger *slog.Logger, srv api.StrictServerInterface) http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET "+BasePath+"/openapi.json", serveSpec(logger))
+
+	strict := api.NewStrictHandlerWithOptions(srv, nil, api.StrictHTTPServerOptions{
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		},
+		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			logger.ErrorContext(r.Context(), "erro no handler", "err", err, "path", r.URL.Path)
+			writeError(w, http.StatusInternalServerError, "internal", "erro interno")
+		},
+	})
+	api.HandlerWithOptions(strict, api.StdHTTPServerOptions{
+		BaseURL:    BasePath,
+		BaseRouter: mux,
+		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+			writeError(w, http.StatusBadRequest, "bad_request", err.Error())
+		},
+	})
+
+	return recoverer(logger, requestLogger(logger, mux))
+}
+
+func serveSpec(logger *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		spec, err := api.GetSwagger()
+		if err != nil {
+			logger.ErrorContext(r.Context(), "falha ao carregar a especificação", "err", err)
+			writeError(w, http.StatusInternalServerError, "internal", "erro interno")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(spec)
+	}
+}
+
+func writeError(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(api.Error{Code: code, Message: msg})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (r *statusRecorder) WriteHeader(code int) {
+	r.status = code
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func requestLogger(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		if r.URL.Path == "/healthz" {
+			return
+		}
+		logger.InfoContext(r.Context(), "http",
+			"method", r.Method,
+			"path", r.URL.Path,
+			"status", rec.status,
+			"duration_ms", time.Since(start).Milliseconds(),
+		)
+	})
+}
+
+func recoverer(logger *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				logger.ErrorContext(r.Context(), "panic", "value", v, "stack", string(debug.Stack()))
+				writeError(w, http.StatusInternalServerError, "internal", "erro interno")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}

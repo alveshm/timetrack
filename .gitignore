@@ -1,0 +1,18 @@
+# Dependências e builds
+node_modules/
+dist/
+bin/
+coverage/
+*.tsbuildinfo
+
+# Ambiente local
+.env
+.env.*
+!.env.example
+
+# Editores e SO
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+*.log

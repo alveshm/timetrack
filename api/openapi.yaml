@@ -1,0 +1,94 @@
+openapi: 3.0.3
+info:
+  title: Timetrack API
+  version: 0.1.0
+  description: |
+    API do sistema de lançamento de horas. Este arquivo é a fonte da verdade do
+    contrato: o código Go (backend/internal/api) e os tipos TypeScript
+    (packages/api-client) são gerados a partir dele com `make generate`.
+servers:
+  - url: /api/v1
+tags:
+  - name: system
+    description: Saúde e metadados do serviço
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      tags: [system]
+      summary: Estado do serviço e das dependências
+      description: |
+        Retorna 200 quando a API e o banco respondem, e 503 quando alguma
+        dependência está indisponível. O corpo vem nos dois casos.
+      responses:
+        "200":
+          description: Serviço saudável
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Alguma dependência está indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /version:
+    get:
+      operationId: getVersion
+      tags: [system]
+      summary: Versão e commit do binário em execução
+      responses:
+        "200":
+          description: Versão do serviço
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        checks:
+          type: object
+          description: Resultado por dependência (por exemplo, `database`).
+          additionalProperties:
+            $ref: "#/components/schemas/Check"
+    HealthStatus:
+      type: string
+      enum: [ok, degraded]
+    Check:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/HealthStatus"
+        latencyMs:
+          type: integer
+          format: int64
+          description: Tempo da verificação em milissegundos.
+        error:
+          type: string
+          description: Mensagem de erro quando a verificação falha.
+    Version:
+      type: object
+      required: [version, commit]
+      properties:
+        version:
+          type: string
+          example: 0.1.0
+        commit:
+          type: string
+          example: 3f2a9c1
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string

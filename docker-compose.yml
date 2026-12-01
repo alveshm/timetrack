@@ -1,0 +1,22 @@
+# Dependências locais de desenvolvimento. Suba com `make db-up` (ou `make dev`).
+name: timetrack
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: timetrack
+      POSTGRES_PASSWORD: timetrack
+      POSTGRES_DB: timetrack
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U timetrack -d timetrack"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
