@@ -40,8 +40,9 @@ primeiro dia até o fim do último, no fuso do navegador.
   3. pai fora da cópia local conta como épico (história → épico, o caso
      comum), com título vazio até ele ser copiado.
 
-  Para o épico sair certo e com título, o seletor de issues (M08) deve
-  gravar também o pai (e o avô, nas subtarefas) ao copiar uma issue.
+  O seletor de issues (M08) grava também o pai (e o avô, nas subtarefas) ao
+  copiar uma issue (`cacheAncestors` em `internal/jira/issues.go`), então o
+  épico sai com título.
 
 ## CSV
 

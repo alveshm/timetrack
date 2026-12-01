@@ -380,6 +380,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jira/issues/picker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Issues para o seletor de um bloco
+         * @description Sem `q`, devolve as issues recentes da pessoa (as últimas em que ela
+         *     lançou horas aqui e as últimas que abriu no Jira) e as abertas
+         *     atribuídas a ela. Com `q`, busca:
+         *
+         *     - um link do Jira (`https://empresa.atlassian.net/browse/PROJ-123`,
+         *       ou um link de quadro com `selectedIssue=PROJ-123`) traz essa issue;
+         *     - uma chave (`PROJ-123`, sem diferença de maiúsculas) traz essa issue
+         *       primeiro e, depois, as que têm o texto no título;
+         *     - qualquer outro texto busca no título das issues.
+         *
+         *     Tudo sai do Jira com a conta da pessoa, então ela só vê o que o Jira
+         *     deixa ela ver. As issues devolvidas ficam na cópia local
+         *     (`jira_issues`) para os lançamentos apontarem para elas.
+         *
+         */
+        get: operations["pickJiraIssues"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/activities": {
         parameters: {
             query?: never;
@@ -656,6 +689,54 @@ export interface components {
             accountId: string;
             displayName: string;
         };
+        JiraIssuePicker: {
+            /** @description O `q` recebido, sem espaços nas pontas. Ausente sem `q`. */
+            query?: string;
+            /**
+             * @description Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+             *     `text` (busca no título). Ausente sem `q`.
+             *
+             * @enum {string}
+             */
+            match?: "link" | "key" | "text";
+            /** @description Sem `q`, issues recentes da pessoa, da mais recente para a mais antiga. Com `q`, vazia. */
+            recent: components["schemas"]["JiraIssue"][];
+            /** @description Sem `q`, issues não concluídas atribuídas à pessoa, das mais
+             *     atualizadas para as menos, sem repetir as de `recent`. Com `q`, vazia.
+             *      */
+            assigned: components["schemas"]["JiraIssue"][];
+            /** @description Com `q`, o que a busca achou (a issue da chave ou do link vem primeiro). Sem `q`, vazia. */
+            results: components["schemas"]["JiraIssue"][];
+        };
+        JiraIssue: {
+            /**
+             * @description Id numérico da issue no Jira.
+             * @example 10042
+             */
+            id: string;
+            /** @example PROJ-123 */
+            key: string;
+            summary: string;
+            projectKey: string;
+            projectName: string;
+            /** @example Tarefa */
+            issueType: string;
+            statusCategory: components["schemas"]["JiraStatusCategory"];
+            /** @description Nome do status no Jira (por exemplo, Em andamento). */
+            status?: string;
+            /** @description Chave da issue pai (épico ou issue de uma subtarefa). */
+            parentKey?: string;
+            /**
+             * @description Link da issue no Jira.
+             * @example https://empresa.atlassian.net/browse/PROJ-123
+             */
+            url: string;
+        };
+        /**
+         * @description `new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída).
+         * @enum {string}
+         */
+        JiraStatusCategory: "new" | "indeterminate" | "done";
         OrganizationRef: {
             /** Format: uuid */
             id: string;
@@ -1566,6 +1647,61 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description A pessoa não tem o Jira conectado */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description O Jira não respondeu ou respondeu com erro */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    pickJiraIssues: {
+        parameters: {
+            query?: {
+                /** @description Chave, link ou texto. Espaços nas pontas são ignorados. */
+                q?: string;
+                /** @description Máximo de issues por seção. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues encontradas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraIssuePicker"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description O Jira não está pronto para a pessoa: `jira_not_configured`,
+             *     `jira_not_connected` ou `jira_needs_reauth`.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `q` é um link de outro site (`jira_other_site`) ou de algo que não é issue (`jira_link_unknown`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

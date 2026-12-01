@@ -31,6 +31,8 @@ tags:
     description: Timer de play e pause (cada trecho vira um lançamento)
   - name: integrations
     description: Conexões da pessoa com sistemas externos (Jira)
+  - name: issues
+    description: Issues do Jira para os lançamentos
   - name: activities
     description: Atividades internas, para trabalho sem issue no Jira
   - name: admin
@@ -528,6 +530,71 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "409":
           description: A pessoa não tem o Jira conectado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: O Jira não respondeu ou respondeu com erro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /jira/issues/picker:
+    get:
+      operationId: pickJiraIssues
+      tags: [issues]
+      summary: Issues para o seletor de um bloco
+      description: |
+        Sem `q`, devolve as issues recentes da pessoa (as últimas em que ela
+        lançou horas aqui e as últimas que abriu no Jira) e as abertas
+        atribuídas a ela. Com `q`, busca:
+
+        - um link do Jira (`https://empresa.atlassian.net/browse/PROJ-123`,
+          ou um link de quadro com `selectedIssue=PROJ-123`) traz essa issue;
+        - uma chave (`PROJ-123`, sem diferença de maiúsculas) traz essa issue
+          primeiro e, depois, as que têm o texto no título;
+        - qualquer outro texto busca no título das issues.
+
+        Tudo sai do Jira com a conta da pessoa, então ela só vê o que o Jira
+        deixa ela ver. As issues devolvidas ficam na cópia local
+        (`jira_issues`) para os lançamentos apontarem para elas.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Chave, link ou texto. Espaços nas pontas são ignorados.
+          schema:
+            type: string
+            maxLength: 500
+        - name: limit
+          in: query
+          required: false
+          description: Máximo de issues por seção.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: Issues encontradas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraIssuePicker"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: |
+            O Jira não está pronto para a pessoa: `jira_not_configured`,
+            `jira_not_connected` ou `jira_needs_reauth`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "`q` é um link de outro site (`jira_other_site`) ou de algo que não é issue (`jira_link_unknown`)"
           content:
             application/json:
               schema:
@@ -1203,6 +1270,72 @@ components:
           type: string
         displayName:
           type: string
+    JiraIssuePicker:
+      type: object
+      required: [recent, assigned, results]
+      properties:
+        query:
+          type: string
+          description: O `q` recebido, sem espaços nas pontas. Ausente sem `q`.
+        match:
+          type: string
+          description: |
+            Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+            `text` (busca no título). Ausente sem `q`.
+          enum: [link, key, text]
+        recent:
+          type: array
+          description: Sem `q`, issues recentes da pessoa, da mais recente para a mais antiga. Com `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+        assigned:
+          type: array
+          description: |
+            Sem `q`, issues não concluídas atribuídas à pessoa, das mais
+            atualizadas para as menos, sem repetir as de `recent`. Com `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+        results:
+          type: array
+          description: Com `q`, o que a busca achou (a issue da chave ou do link vem primeiro). Sem `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+    JiraIssue:
+      type: object
+      required: [id, key, summary, projectKey, projectName, issueType, statusCategory, url]
+      properties:
+        id:
+          type: string
+          description: Id numérico da issue no Jira.
+          example: "10042"
+        key:
+          type: string
+          example: PROJ-123
+        summary:
+          type: string
+        projectKey:
+          type: string
+        projectName:
+          type: string
+        issueType:
+          type: string
+          example: Tarefa
+        statusCategory:
+          $ref: "#/components/schemas/JiraStatusCategory"
+        status:
+          type: string
+          description: Nome do status no Jira (por exemplo, Em andamento).
+        parentKey:
+          type: string
+          description: Chave da issue pai (épico ou issue de uma subtarefa).
+        url:
+          type: string
+          description: Link da issue no Jira.
+          example: https://empresa.atlassian.net/browse/PROJ-123
+    JiraStatusCategory:
+      type: string
+      description: "`new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída)."
+      enum: [new, indeterminate, done]
     OrganizationRef:
       type: object
       required: [id, name]
