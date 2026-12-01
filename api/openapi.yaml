@@ -24,6 +24,8 @@ tags:
     description: Saúde e metadados do serviço
   - name: session
     description: Quem está logado
+  - name: time-entries
+    description: Lançamentos de horas (blocos do calendário)
 security:
   - cookieAuth: []
 paths:
@@ -76,6 +78,207 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Unauthenticated"
+  /time-entries:
+    get:
+      operationId: listTimeEntries
+      tags: [time-entries]
+      summary: Lançamentos da pessoa num intervalo
+      description: |
+        Devolve os blocos da pessoa logada que tocam o intervalo `[from, to)`,
+        em ordem de início, já com a issue ou a atividade de cada um. Um timer
+        rodando aparece com `endedAt` vazio. O intervalo vai até 62 dias.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-30T03:00:00Z"
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-07T03:00:00Z"
+      responses:
+        "200":
+          description: Lançamentos do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeEntryList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    post:
+      operationId: createTimeEntry
+      tags: [time-entries]
+      summary: Cria um lançamento
+      description: |
+        Cria um bloco numa issue do Jira (`jiraIssueKey`) ou numa atividade
+        interna (`activityId`), nunca nos dois. A issue precisa já estar na
+        cópia local do Jira (o seletor de issues a grava ao buscar).
+        Com `Idempotency-Key`, repetir a requisição devolve o mesmo lançamento
+        em vez de criar outro.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTimeEntry"
+      responses:
+        "201":
+          description: Lançamento criado
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /time-entries/bulk:
+    post:
+      operationId: createTimeEntries
+      tags: [time-entries]
+      summary: Cria vários lançamentos de uma vez
+      description: |
+        Para copiar a semana anterior ou aceitar várias sugestões. É tudo ou
+        nada: se um item falhar, nenhum é criado e o erro traz o `index` do
+        item. Aceita `Idempotency-Key` como a criação de um só.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewTimeEntries"
+      responses:
+        "201":
+          description: Lançamentos criados, na ordem do pedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeEntryList"
+        "400":
+          $ref: "#/components/responses/BulkBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          $ref: "#/components/responses/BulkConflict"
+        "422":
+          $ref: "#/components/responses/BulkUnprocessable"
+  /time-entries/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getTimeEntry
+      tags: [time-entries]
+      summary: Um lançamento
+      responses:
+        "200":
+          description: O lançamento
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeEntry"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateTimeEntry
+      tags: [time-entries]
+      summary: Altera um lançamento
+      description: |
+        Muda horário, descrição ou alvo (arrastar, redimensionar, trocar a
+        issue). Só os campos enviados mudam; mandar `jiraIssueKey` troca o
+        alvo para a issue e mandar `activityId` troca para a atividade.
+
+        Exige `If-Match` com o `ETag` (a versão) lido antes: sem ele a
+        resposta é 428, e com uma versão velha é 412 (outra aba alterou o
+        bloco). O timer rodando não pode ser parado por aqui.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimeEntryPatch"
+      responses:
+        "200":
+          description: Lançamento alterado
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeEntry"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+    delete:
+      operationId: deleteTimeEntry
+      tags: [time-entries]
+      summary: Exclui um lançamento
+      description: |
+        `If-Match` é opcional aqui; quando vem, a exclusão só acontece se a
+        versão ainda for a mesma.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "204":
+          description: Lançamento excluído
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "412":
+          $ref: "#/components/responses/PreconditionFailed"
 components:
   securitySchemes:
     cookieAuth:
@@ -85,7 +288,97 @@ components:
       description: |
         Cookie de sessão gravado no login. Em HTTPS o nome ganha o prefixo
         `__Host-` (`__Host-timetrack_session`).
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+        o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+        resposta da primeira vez; com outro corpo, 422.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    IfMatch:
+      name: If-Match
+      in: header
+      required: false
+      description: ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração.
+      schema:
+        type: string
+  headers:
+    ETag:
+      description: Versão do lançamento, para mandar de volta em `If-Match`.
+      schema:
+        type: string
+      example: '"3"'
   responses:
+    BadRequest:
+      description: Pedido inválido (campo faltando, horário fora de ordem)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Não existe, ou não é da pessoa logada
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: |
+        `overlap`: o bloco se sobrepõe a outro da pessoa (ou começa depois de
+        um timer rodando). `locked`: o lançamento já foi aprovado.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: |
+        `jira_issue_unknown`, `activity_unknown`, `activity_inactive`, ou
+        `idempotency_key_reused` (a chave já foi usada com outro pedido).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PreconditionFailed:
+      description: "`version_mismatch`: o lançamento mudou desde a versão do `If-Match`"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PreconditionRequired:
+      description: "`if_match_required`: mande `If-Match` com o ETag atual"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    BulkBadRequest:
+      description: Algum item é inválido
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BulkError"
+    BulkConflict:
+      description: Algum item se sobrepõe a um lançamento existente ou a outro item
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BulkError"
+    BulkUnprocessable:
+      description: Algum item aponta para issue ou atividade desconhecida, ou a chave de idempotência foi reusada
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/BulkError"
+    CSRFRejected:
+      description: "`csrf`: falta o cabeçalho `X-CSRF-Token` com o token da sessão"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     Unauthenticated:
       description: Sem sessão válida (faça login de novo)
       content:
@@ -171,3 +464,136 @@ components:
           type: string
         message:
           type: string
+    BulkError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        index:
+          type: integer
+          description: Posição (a partir de 0) do item que falhou, quando o erro é de um item.
+    TimeEntry:
+      type: object
+      required: [id, startedAt, endedAt, durationMin, description, source, status, version, createdAt, updatedAt]
+      description: Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois.
+      properties:
+        id:
+          type: string
+          format: uuid
+        jiraIssue:
+          $ref: "#/components/schemas/TimeEntryIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Vazio enquanto o timer está rodando.
+        durationMin:
+          type: integer
+          nullable: true
+          description: Duração em minutos inteiros; vazia com o timer rodando.
+        description:
+          type: string
+        source:
+          $ref: "#/components/schemas/TimeEntrySource"
+        status:
+          $ref: "#/components/schemas/TimeEntryStatus"
+        version:
+          type: integer
+          description: Sobe a cada alteração; é o valor do ETag.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TimeEntryIssue:
+      type: object
+      required: [key, summary, projectKey]
+      properties:
+        key:
+          type: string
+          example: PROJ-123
+        summary:
+          type: string
+        projectKey:
+          type: string
+          example: PROJ
+    TimeEntryActivity:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    TimeEntrySource:
+      type: string
+      enum: [manual, calendar, timer]
+    TimeEntryStatus:
+      type: string
+      enum: [draft, submitted, approved]
+    TimeEntryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeEntry"
+    NewTimeEntry:
+      type: object
+      required: [startedAt, endedAt]
+      description: Informe `jiraIssueKey` ou `activityId`, só um dos dois. O bloco dura até 24 h.
+      properties:
+        jiraIssueKey:
+          type: string
+          example: PROJ-123
+        activityId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          maxLength: 2000
+    NewTimeEntries:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/NewTimeEntry"
+    TimeEntryPatch:
+      type: object
+      description: Só os campos enviados mudam. `jiraIssueKey` e `activityId` não podem vir juntos.
+      properties:
+        jiraIssueKey:
+          type: string
+        activityId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        description:
+          type: string
+          maxLength: 2000

@@ -65,7 +65,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpserver.New(logger,
-			api.NewServer(pool, db.New(pool), cfg.Env == "development"),
+			api.NewServer(pool, db.New(pool), cfg.Env == "development", api.WithTimeEntries(pool, nil)),
 			auth.New(authCfg, pool, logger)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}

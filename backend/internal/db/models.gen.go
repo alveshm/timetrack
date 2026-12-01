@@ -32,6 +32,16 @@ type AuditLog struct {
 	At             time.Time
 }
 
+type IdempotencyKey struct {
+	UserID      uuid.UUID
+	Key         string
+	Operation   string
+	RequestHash []byte
+	StatusCode  int32
+	Response    json.RawMessage
+	CreatedAt   time.Time
+}
+
 type JiraIssue struct {
 	OrganizationID uuid.UUID
 	JiraIssueID    string
@@ -107,6 +117,7 @@ type TimeEntry struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	DeletedAt       *time.Time
+	Version         int32
 }
 
 type User struct {
