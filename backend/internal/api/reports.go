@@ -105,7 +105,7 @@ func (s *Server) hoursReport(ctx context.Context, params GetHoursReportParams) (
 	if to.Sub(from) > MaxReportRange {
 		return HoursReport{}, invalid("o intervalo vai até %d dias", int(MaxReportRange.Hours()/24))
 	}
-	groupBy := []ReportDimension{Project}
+	groupBy := []ReportDimension{ReportDimensionProject}
 	if params.GroupBy != nil {
 		groupBy = *params.GroupBy
 	}
@@ -170,7 +170,7 @@ func checkGroupBy(dims []ReportDimension) error {
 	seen := map[ReportDimension]bool{}
 	for _, d := range dims {
 		switch d {
-		case User, Project, Epic, Issue:
+		case ReportDimensionUser, ReportDimensionProject, ReportDimensionEpic, ReportDimensionIssue:
 		default:
 			return invalid("groupBy inválido: %q", d)
 		}
@@ -197,7 +197,7 @@ func rollUp(rows []db.ReportHoursRow, groupBy []ReportDimension) []HoursReportRo
 		var key, sortKey []string
 		for _, d := range groupBy {
 			switch d {
-			case User:
+			case ReportDimensionUser:
 				row.User = &ReportUser{Id: r.UserID, Name: r.UserName, Email: r.UserEmail}
 				key = append(key, r.UserID.String())
 				sortKey = append(sortKey, strings.ToLower(r.UserName+"\x00"+r.UserEmail))
@@ -214,11 +214,11 @@ func rollUp(rows []db.ReportHoursRow, groupBy []ReportDimension) []HoursReportRo
 				continue
 			}
 			switch d {
-			case Project:
+			case ReportDimensionProject:
 				row.Project = &ReportProject{Key: deref(r.ProjectKey), Name: deref(r.ProjectName)}
 				key = append(key, "p:"+deref(r.ProjectKey))
 				sortKey = append(sortKey, "\x01"+deref(r.ProjectKey))
-			case Epic:
+			case ReportDimensionEpic:
 				if r.EpicKey == "" {
 					key = append(key, "e:")
 					sortKey = append(sortKey, "\x01\xff")
@@ -227,7 +227,7 @@ func rollUp(rows []db.ReportHoursRow, groupBy []ReportDimension) []HoursReportRo
 					key = append(key, "e:"+r.EpicKey)
 					sortKey = append(sortKey, "\x01"+issueSortKey(r.EpicKey))
 				}
-			case Issue:
+			case ReportDimensionIssue:
 				row.Issue = &ReportIssue{Key: deref(r.IssueKey), Summary: deref(r.IssueSummary)}
 				key = append(key, "i:"+deref(r.IssueKey))
 				sortKey = append(sortKey, "\x01"+issueSortKey(deref(r.IssueKey)))
@@ -286,15 +286,15 @@ func reportCSV(r HoursReport) ([]byte, error) {
 	var header []string
 	for _, d := range r.GroupBy {
 		switch d {
-		case User:
+		case ReportDimensionUser:
 			header = append(header, "Pessoa", "E-mail")
-		case Project:
+		case ReportDimensionProject:
 			header = append(header, "Projeto (chave)", "Projeto")
 			targetCols = true
-		case Epic:
+		case ReportDimensionEpic:
 			header = append(header, "Épico (chave)", "Épico")
 			targetCols = true
-		case Issue:
+		case ReportDimensionIssue:
 			header = append(header, "Issue", "Título")
 			targetCols = true
 		}
@@ -311,15 +311,15 @@ func reportCSV(r HoursReport) ([]byte, error) {
 		var rec []string
 		for _, d := range r.GroupBy {
 			switch d {
-			case User:
+			case ReportDimensionUser:
 				rec = append(rec, csvSafe(row.User.Name), csvSafe(row.User.Email))
-			case Project:
+			case ReportDimensionProject:
 				if row.Project != nil {
 					rec = append(rec, csvSafe(row.Project.Key), csvSafe(row.Project.Name))
 				} else {
 					rec = append(rec, "", "")
 				}
-			case Epic:
+			case ReportDimensionEpic:
 				if row.Epic != nil {
 					rec = append(rec, csvSafe(row.Epic.Key), csvSafe(row.Epic.Summary))
 				} else if row.Activity == nil {
@@ -327,7 +327,7 @@ func reportCSV(r HoursReport) ([]byte, error) {
 				} else {
 					rec = append(rec, "", "")
 				}
-			case Issue:
+			case ReportDimensionIssue:
 				if row.Issue != nil {
 					rec = append(rec, csvSafe(row.Issue.Key), csvSafe(row.Issue.Summary))
 				} else {
