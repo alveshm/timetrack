@@ -2,6 +2,8 @@
 // POSTGRES_ADMIN_PASSWORD pelo ambiente, e DEPLOY_STAGE (platform, migrate
 // ou apps); ALERT_EMAIL é opcional. ENTRA_TENANT_ID, ENTRA_CLIENT_ID e
 // ENTRA_CLIENT_SECRET são o registro de app do login (docs/login.md).
+// JIRA_CLIENT_ID, JIRA_CLIENT_SECRET e TOKEN_ENCRYPTION_KEY ligam o Jira
+// (docs/jira.md); vazios, a integração fica desligada.
 using 'main.bicep'
 
 param environmentName = 'staging'
@@ -14,4 +16,8 @@ param traceSampleRatio = '1'
 param entraTenantId = readEnvironmentVariable('ENTRA_TENANT_ID')
 param entraClientId = readEnvironmentVariable('ENTRA_CLIENT_ID')
 param entraClientSecret = readEnvironmentVariable('ENTRA_CLIENT_SECRET')
+param jiraClientId = readEnvironmentVariable('JIRA_CLIENT_ID', '')
+param jiraClientSecret = readEnvironmentVariable('JIRA_CLIENT_SECRET', '')
+param tokenEncryptionKey = readEnvironmentVariable('TOKEN_ENCRYPTION_KEY', '')
+param jiraSiteUrl = readEnvironmentVariable('JIRA_SITE_URL', '')
 param publicUrl = readEnvironmentVariable('PUBLIC_URL', '')
