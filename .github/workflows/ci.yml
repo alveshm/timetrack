@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (Go)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Lint
+        run: make lint-go
+      - name: Testes
+        run: make test-go
+      - name: Build
+        run: make build-go
+
+  frontend:
+    name: Frontend (React)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint e tipos
+        run: make lint-web
+      - name: Testes
+        run: make test-web
+      - name: Build
+        run: make build-web
+
+  docker:
+    name: Ambiente Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Subir com make up
+        run: make up
+      - name: Health pelo proxy do Vite
+        run: curl -fsS http://localhost:5173/api/v1/health
+      - name: Página do web
+        run: curl -fsS http://localhost:5173/ | grep -q '<div id="root">'
+      - name: Logs e health checks
+        if: failure()
+        run: |
+          docker compose ps -a
+          for c in $(docker compose ps -aq); do docker inspect --format '{{.Name}} {{json .State.Health}}' "$c"; done
+          docker compose logs
+      - name: Derrubar
+        if: always()
+        run: docker compose down -v
+
+  contract:
+    name: Código gerado em dia
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Conferir geração a partir de api/openapi.yaml
+        run: make check-generated

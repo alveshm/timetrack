@@ -1,0 +1,23 @@
+# Hot reload do worker no docker-compose (https://github.com/air-verse/air).
+# Recompila e reinicia a cada mudança em arquivos .go do backend.
+root = "."
+tmp_dir = "/tmp/air-worker"
+
+[build]
+cmd = "go build -o /tmp/air-worker/bin ./cmd/worker"
+bin = "/tmp/air-worker/bin"
+include_ext = ["go"]
+exclude_dir = ["tmp"]
+exclude_regex = ["_test\\.go$"]
+# Polling funciona em qualquer SO, inclusive em volumes do Docker Desktop.
+poll = true
+poll_interval = 500
+delay = 300
+send_interrupt = true
+kill_delay = "3s"
+
+[log]
+time = false
+
+[misc]
+clean_on_exit = true

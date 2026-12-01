@@ -1,0 +1,96 @@
+# Ambiente local de desenvolvimento.
+#
+#   make up     sobe Postgres, API, worker e web em contêineres, com hot reload
+#   make db-up  sobe só o Postgres (para rodar API e web direto na máquina com `make dev`)
+name: timetrack
+
+x-go-service: &go-service
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+    target: dev
+  volumes:
+    - ./:/app
+    - go-mod:/go/pkg/mod
+    - go-build:/root/.cache/go-build
+  environment:
+    APP_ENV: development
+    LOG_LEVEL: ${LOG_LEVEL:-debug}
+    DATABASE_URL: postgres://timetrack:timetrack@postgres:5432/timetrack?sslmode=disable
+    WORKER_TICK: ${WORKER_TICK:-30s}
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: timetrack
+      POSTGRES_PASSWORD: timetrack
+      POSTGRES_DB: timetrack
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U timetrack -d timetrack"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    <<: *go-service
+    command: ["air", "-c", "air/api.toml"]
+    ports:
+      - "${API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      # A primeira subida baixa os módulos Go e compila, o que leva um tempo.
+      start_period: 180s
+
+  worker:
+    <<: *go-service
+    command: ["air", "-c", "air/worker.toml"]
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: dev
+    environment:
+      API_URL: http://api:8080
+      VITE_USE_POLLING: "true"
+      CI: "true"
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      - ./:/app
+      # node_modules ficam em volumes para não misturar binários da máquina com os do contêiner.
+      - node-modules:/app/node_modules
+      - web-node-modules:/app/apps/web/node_modules
+      - api-client-node-modules:/app/packages/api-client/node_modules
+      - pnpm-store:/pnpm/store
+    depends_on:
+      - api
+    healthcheck:
+      # 127.0.0.1 e não localhost: o Vite escuta só em IPv4 (0.0.0.0) e, onde o
+      # Docker tem IPv6, localhost resolve primeiro para ::1.
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:5173/"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      # A primeira subida roda o pnpm install.
+      start_period: 180s
+
+volumes:
+  postgres-data:
+  go-mod:
+  go-build:
+  node-modules:
+  web-node-modules:
+  api-client-node-modules:
+  pnpm-store:
