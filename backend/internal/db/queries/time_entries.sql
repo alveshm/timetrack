@@ -35,3 +35,54 @@ RETURNING *;
 -- name: SoftDeleteTimeEntry :execrows
 UPDATE time_entries SET deleted_at = now()
 WHERE id = @id AND user_id = @user_id AND deleted_at IS NULL;
+
+-- name: ListTimeEntryViewsInRange :many
+-- Igual a ListTimeEntriesInRange, já com a issue ou a atividade de cada bloco,
+-- para o calendário não precisar de uma segunda chamada.
+SELECT sqlc.embed(e),
+       i.key        AS issue_key,
+       i.summary    AS issue_summary,
+       i.project_key AS issue_project_key,
+       a.name       AS activity_name
+FROM time_entries e
+LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
+LEFT JOIN activities a ON a.id = e.activity_id
+WHERE e.user_id = @user_id
+  AND e.deleted_at IS NULL
+  AND e.started_at < @range_end::timestamptz
+  AND coalesce(e.ended_at, now()) > @range_start::timestamptz
+ORDER BY e.started_at;
+
+-- name: GetTimeEntryView :one
+SELECT sqlc.embed(e),
+       i.key        AS issue_key,
+       i.summary    AS issue_summary,
+       i.project_key AS issue_project_key,
+       a.name       AS activity_name
+FROM time_entries e
+LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
+LEFT JOIN activities a ON a.id = e.activity_id
+WHERE e.id = @id AND e.user_id = @user_id AND e.deleted_at IS NULL;
+
+-- name: LockTimeEntry :one
+-- Lê o lançamento da pessoa travando a linha até o fim da transação, para
+-- conferir a versão (If-Match) antes de alterar.
+SELECT * FROM time_entries
+WHERE id = @id AND user_id = @user_id AND deleted_at IS NULL
+FOR UPDATE;
+
+-- name: UpdateTimeEntry :one
+-- Troca alvo, horário e descrição. O gatilho sobe a versão.
+UPDATE time_entries SET
+    jira_issue_id = sqlc.narg('jira_issue_id'),
+    activity_id   = sqlc.narg('activity_id'),
+    started_at    = @started_at,
+    ended_at      = sqlc.narg('ended_at'),
+    description   = @description
+WHERE id = @id AND user_id = @user_id AND deleted_at IS NULL
+RETURNING *;
+
+-- name: GetActivityForEntry :one
+-- Atividade da organização da pessoa, para validar o alvo de um lançamento.
+SELECT id, name, active FROM activities
+WHERE id = @id AND organization_id = @organization_id;

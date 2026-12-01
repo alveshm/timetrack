@@ -20,7 +20,7 @@ INSERT INTO time_entries (
     $1, $2, $3, $4,
     $5, $6, $7, $8, $9
 )
-RETURNING id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at
+RETURNING id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version
 `
 
 type CreateTimeEntryParams struct {
@@ -64,12 +64,37 @@ func (q *Queries) CreateTimeEntry(ctx context.Context, arg CreateTimeEntryParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
+const getActivityForEntry = `-- name: GetActivityForEntry :one
+SELECT id, name, active FROM activities
+WHERE id = $1 AND organization_id = $2
+`
+
+type GetActivityForEntryParams struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+}
+
+type GetActivityForEntryRow struct {
+	ID     uuid.UUID
+	Name   string
+	Active bool
+}
+
+// Atividade da organização da pessoa, para validar o alvo de um lançamento.
+func (q *Queries) GetActivityForEntry(ctx context.Context, arg GetActivityForEntryParams) (GetActivityForEntryRow, error) {
+	row := q.db.QueryRow(ctx, getActivityForEntry, arg.ID, arg.OrganizationID)
+	var i GetActivityForEntryRow
+	err := row.Scan(&i.ID, &i.Name, &i.Active)
+	return i, err
+}
+
 const getOpenTimer = `-- name: GetOpenTimer :one
-SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at FROM time_entries
+SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version FROM time_entries
 WHERE user_id = $1 AND ended_at IS NULL AND deleted_at IS NULL
 `
 
@@ -92,12 +117,13 @@ func (q *Queries) GetOpenTimer(ctx context.Context, userID uuid.UUID) (TimeEntry
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const getTimeEntry = `-- name: GetTimeEntry :one
-SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at FROM time_entries
+SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version FROM time_entries
 WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
 `
 
@@ -126,12 +152,66 @@ func (q *Queries) GetTimeEntry(ctx context.Context, arg GetTimeEntryParams) (Tim
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const getTimeEntryView = `-- name: GetTimeEntryView :one
+SELECT e.id, e.organization_id, e.user_id, e.jira_issue_id, e.activity_id, e.started_at, e.ended_at, e.duration_min, e.description, e.source, e.calendar_event_id, e.status, e.created_at, e.updated_at, e.deleted_at, e.version,
+       i.key        AS issue_key,
+       i.summary    AS issue_summary,
+       i.project_key AS issue_project_key,
+       a.name       AS activity_name
+FROM time_entries e
+LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
+LEFT JOIN activities a ON a.id = e.activity_id
+WHERE e.id = $1 AND e.user_id = $2 AND e.deleted_at IS NULL
+`
+
+type GetTimeEntryViewParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+type GetTimeEntryViewRow struct {
+	TimeEntry       TimeEntry
+	IssueKey        *string
+	IssueSummary    *string
+	IssueProjectKey *string
+	ActivityName    *string
+}
+
+func (q *Queries) GetTimeEntryView(ctx context.Context, arg GetTimeEntryViewParams) (GetTimeEntryViewRow, error) {
+	row := q.db.QueryRow(ctx, getTimeEntryView, arg.ID, arg.UserID)
+	var i GetTimeEntryViewRow
+	err := row.Scan(
+		&i.TimeEntry.ID,
+		&i.TimeEntry.OrganizationID,
+		&i.TimeEntry.UserID,
+		&i.TimeEntry.JiraIssueID,
+		&i.TimeEntry.ActivityID,
+		&i.TimeEntry.StartedAt,
+		&i.TimeEntry.EndedAt,
+		&i.TimeEntry.DurationMin,
+		&i.TimeEntry.Description,
+		&i.TimeEntry.Source,
+		&i.TimeEntry.CalendarEventID,
+		&i.TimeEntry.Status,
+		&i.TimeEntry.CreatedAt,
+		&i.TimeEntry.UpdatedAt,
+		&i.TimeEntry.DeletedAt,
+		&i.TimeEntry.Version,
+		&i.IssueKey,
+		&i.IssueSummary,
+		&i.IssueProjectKey,
+		&i.ActivityName,
 	)
 	return i, err
 }
 
 const listTimeEntriesInRange = `-- name: ListTimeEntriesInRange :many
-SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at FROM time_entries
+SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version FROM time_entries
 WHERE user_id = $1
   AND deleted_at IS NULL
   AND started_at < $2::timestamptz
@@ -172,6 +252,7 @@ func (q *Queries) ListTimeEntriesInRange(ctx context.Context, arg ListTimeEntrie
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DeletedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -181,6 +262,116 @@ func (q *Queries) ListTimeEntriesInRange(ctx context.Context, arg ListTimeEntrie
 		return nil, err
 	}
 	return items, nil
+}
+
+const listTimeEntryViewsInRange = `-- name: ListTimeEntryViewsInRange :many
+SELECT e.id, e.organization_id, e.user_id, e.jira_issue_id, e.activity_id, e.started_at, e.ended_at, e.duration_min, e.description, e.source, e.calendar_event_id, e.status, e.created_at, e.updated_at, e.deleted_at, e.version,
+       i.key        AS issue_key,
+       i.summary    AS issue_summary,
+       i.project_key AS issue_project_key,
+       a.name       AS activity_name
+FROM time_entries e
+LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
+LEFT JOIN activities a ON a.id = e.activity_id
+WHERE e.user_id = $1
+  AND e.deleted_at IS NULL
+  AND e.started_at < $2::timestamptz
+  AND coalesce(e.ended_at, now()) > $3::timestamptz
+ORDER BY e.started_at
+`
+
+type ListTimeEntryViewsInRangeParams struct {
+	UserID     uuid.UUID
+	RangeEnd   time.Time
+	RangeStart time.Time
+}
+
+type ListTimeEntryViewsInRangeRow struct {
+	TimeEntry       TimeEntry
+	IssueKey        *string
+	IssueSummary    *string
+	IssueProjectKey *string
+	ActivityName    *string
+}
+
+// Igual a ListTimeEntriesInRange, já com a issue ou a atividade de cada bloco,
+// para o calendário não precisar de uma segunda chamada.
+func (q *Queries) ListTimeEntryViewsInRange(ctx context.Context, arg ListTimeEntryViewsInRangeParams) ([]ListTimeEntryViewsInRangeRow, error) {
+	rows, err := q.db.Query(ctx, listTimeEntryViewsInRange, arg.UserID, arg.RangeEnd, arg.RangeStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTimeEntryViewsInRangeRow{}
+	for rows.Next() {
+		var i ListTimeEntryViewsInRangeRow
+		if err := rows.Scan(
+			&i.TimeEntry.ID,
+			&i.TimeEntry.OrganizationID,
+			&i.TimeEntry.UserID,
+			&i.TimeEntry.JiraIssueID,
+			&i.TimeEntry.ActivityID,
+			&i.TimeEntry.StartedAt,
+			&i.TimeEntry.EndedAt,
+			&i.TimeEntry.DurationMin,
+			&i.TimeEntry.Description,
+			&i.TimeEntry.Source,
+			&i.TimeEntry.CalendarEventID,
+			&i.TimeEntry.Status,
+			&i.TimeEntry.CreatedAt,
+			&i.TimeEntry.UpdatedAt,
+			&i.TimeEntry.DeletedAt,
+			&i.TimeEntry.Version,
+			&i.IssueKey,
+			&i.IssueSummary,
+			&i.IssueProjectKey,
+			&i.ActivityName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockTimeEntry = `-- name: LockTimeEntry :one
+SELECT id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version FROM time_entries
+WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
+FOR UPDATE
+`
+
+type LockTimeEntryParams struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// Lê o lançamento da pessoa travando a linha até o fim da transação, para
+// conferir a versão (If-Match) antes de alterar.
+func (q *Queries) LockTimeEntry(ctx context.Context, arg LockTimeEntryParams) (TimeEntry, error) {
+	row := q.db.QueryRow(ctx, lockTimeEntry, arg.ID, arg.UserID)
+	var i TimeEntry
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.JiraIssueID,
+		&i.ActivityID,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.DurationMin,
+		&i.Description,
+		&i.Source,
+		&i.CalendarEventID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Version,
+	)
+	return i, err
 }
 
 const softDeleteTimeEntry = `-- name: SoftDeleteTimeEntry :execrows
@@ -204,7 +395,7 @@ func (q *Queries) SoftDeleteTimeEntry(ctx context.Context, arg SoftDeleteTimeEnt
 const stopTimer = `-- name: StopTimer :one
 UPDATE time_entries SET ended_at = $1::timestamptz
 WHERE id = $2 AND user_id = $3 AND ended_at IS NULL AND deleted_at IS NULL
-RETURNING id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at
+RETURNING id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version
 `
 
 type StopTimerParams struct {
@@ -232,6 +423,61 @@ func (q *Queries) StopTimer(ctx context.Context, arg StopTimerParams) (TimeEntry
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.DeletedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const updateTimeEntry = `-- name: UpdateTimeEntry :one
+UPDATE time_entries SET
+    jira_issue_id = $1,
+    activity_id   = $2,
+    started_at    = $3,
+    ended_at      = $4,
+    description   = $5
+WHERE id = $6 AND user_id = $7 AND deleted_at IS NULL
+RETURNING id, organization_id, user_id, jira_issue_id, activity_id, started_at, ended_at, duration_min, description, source, calendar_event_id, status, created_at, updated_at, deleted_at, version
+`
+
+type UpdateTimeEntryParams struct {
+	JiraIssueID *string
+	ActivityID  *uuid.UUID
+	StartedAt   time.Time
+	EndedAt     *time.Time
+	Description string
+	ID          uuid.UUID
+	UserID      uuid.UUID
+}
+
+// Troca alvo, horário e descrição. O gatilho sobe a versão.
+func (q *Queries) UpdateTimeEntry(ctx context.Context, arg UpdateTimeEntryParams) (TimeEntry, error) {
+	row := q.db.QueryRow(ctx, updateTimeEntry,
+		arg.JiraIssueID,
+		arg.ActivityID,
+		arg.StartedAt,
+		arg.EndedAt,
+		arg.Description,
+		arg.ID,
+		arg.UserID,
+	)
+	var i TimeEntry
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.UserID,
+		&i.JiraIssueID,
+		&i.ActivityID,
+		&i.StartedAt,
+		&i.EndedAt,
+		&i.DurationMin,
+		&i.Description,
+		&i.Source,
+		&i.CalendarEventID,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+		&i.Version,
 	)
 	return i, err
 }
