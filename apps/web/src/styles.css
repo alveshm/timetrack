@@ -882,6 +882,20 @@ button.week-day-button {
   outline: none;
 }
 
+/* Reunião curta (até ~45 min): título e horário numa linha só. */
+.suggestion-block.entry-short {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  line-height: 1;
+}
+
+.suggestion-block.entry-short .entry-key {
+  flex-shrink: 0;
+  max-width: 60%;
+}
+
 .suggestion-intro {
   margin-top: -4px;
 }
