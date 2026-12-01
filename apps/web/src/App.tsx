@@ -8,6 +8,7 @@ import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
 import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
+import { TimesheetsPage } from "./timesheets/TimesheetsPage";
 
 /** Lê e tira da URL o `?login_error=` que a API manda quando o login falha. */
 function useLoginError() {
@@ -25,6 +26,7 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
   const session = useSession(api);
   const loginError = useLoginError();
   const path = usePath();
+  const section = path.startsWith("/admin") ? "admin" : path.startsWith("/aprovacao") ? "approval" : "home";
 
   let content;
   if (session.isPending) {
@@ -40,6 +42,8 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
     content = <LoginPage error={loginError} returnTo={returnTo} />;
   } else if (path.startsWith("/admin")) {
     content = <AdminPage api={api} me={session.data} />;
+  } else if (path.startsWith("/aprovacao")) {
+    content = <TimesheetsPage api={api} me={session.data} />;
   } else {
     content = (
       <>
@@ -58,14 +62,23 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
         </div>
         {session.data && <UserMenu me={session.data} fetchImpl={fetchImpl} />}
       </header>
-      {session.data?.role === "admin" && (
+      {session.data && (
         <nav className="app-nav" aria-label="Principal">
-          <a href="/" aria-current={path.startsWith("/admin") ? undefined : "page"} onClick={linkHandler("/")}>
+          <a href="/" aria-current={section === "home" ? "page" : undefined} onClick={linkHandler("/")}>
             Início
           </a>
-          <a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined} onClick={linkHandler("/admin")}>
-            Administração
+          <a
+            href="/aprovacao"
+            aria-current={section === "approval" ? "page" : undefined}
+            onClick={linkHandler("/aprovacao")}
+          >
+            Aprovação semanal
           </a>
+          {session.data.role === "admin" && (
+            <a href="/admin" aria-current={section === "admin" ? "page" : undefined} onClick={linkHandler("/admin")}>
+              Administração
+            </a>
+          )}
         </nav>
       )}
       <main>{content}</main>

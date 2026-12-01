@@ -63,6 +63,14 @@ const (
 	Submitted TimeEntryStatus = "submitted"
 )
 
+// Defines values for TimesheetStatus.
+const (
+	TimesheetApproved  TimesheetStatus = "approved"
+	TimesheetDraft     TimesheetStatus = "draft"
+	TimesheetReturned  TimesheetStatus = "returned"
+	TimesheetSubmitted TimesheetStatus = "submitted"
+)
+
 // Activity defines model for Activity.
 type Activity struct {
 	// Active Atividade desativada some da escolha de quem lança.
@@ -109,6 +117,12 @@ type Check struct {
 	// LatencyMs Tempo da verificação em milissegundos.
 	LatencyMs *int64       `json:"latencyMs,omitempty"`
 	Status    HealthStatus `json:"status"`
+}
+
+// ClosedPeriod defines model for ClosedPeriod.
+type ClosedPeriod struct {
+	// ClosedThrough Último dia fechado (inclusive); vazio quando nada está fechado
+	ClosedThrough *openapi_types.Date `json:"closedThrough"`
 }
 
 // Error defines model for Error.
@@ -196,6 +210,13 @@ type OrganizationRef struct {
 	Name string             `json:"name"`
 }
 
+// PersonRef defines model for PersonRef.
+type PersonRef struct {
+	Email *string            `json:"email,omitempty"`
+	Id    openapi_types.UUID `json:"id"`
+	Name  string             `json:"name"`
+}
+
 // Role defines model for Role.
 type Role string
 
@@ -227,6 +248,22 @@ type TeamMember struct {
 // TeamMemberInput defines model for TeamMemberInput.
 type TeamMemberInput struct {
 	IsManager bool `json:"isManager"`
+}
+
+// TeamTimesheetList defines model for TeamTimesheetList.
+type TeamTimesheetList struct {
+	Items     []TeamTimesheetSummary `json:"items"`
+	WeekStart openapi_types.Date     `json:"weekStart"`
+}
+
+// TeamTimesheetSummary defines model for TeamTimesheetSummary.
+type TeamTimesheetSummary struct {
+	Comment     string          `json:"comment"`
+	DecidedAt   *time.Time      `json:"decidedAt,omitempty"`
+	Status      TimesheetStatus `json:"status"`
+	SubmittedAt *time.Time      `json:"submittedAt,omitempty"`
+	TotalMin    int             `json:"totalMin"`
+	User        PersonRef       `json:"user"`
 }
 
 // TimeEntry Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois.
@@ -284,6 +321,33 @@ type TimeEntrySource string
 // TimeEntryStatus defines model for TimeEntryStatus.
 type TimeEntryStatus string
 
+// Timesheet Uma semana de uma pessoa. Os blocos são os que começam entre a
+// segunda 00:00 e a segunda seguinte 00:00 no fuso `timezone`.
+type Timesheet struct {
+	// Comment Motivo da devolução, ou observação da aprovação
+	Comment     string          `json:"comment"`
+	DecidedAt   *time.Time      `json:"decidedAt,omitempty"`
+	DecidedBy   *PersonRef      `json:"decidedBy,omitempty"`
+	Entries     []TimeEntry     `json:"entries"`
+	EntryCount  int             `json:"entryCount"`
+	Status      TimesheetStatus `json:"status"`
+	SubmittedAt *time.Time      `json:"submittedAt,omitempty"`
+	Timezone    string          `json:"timezone"`
+
+	// TotalMin Soma dos minutos dos blocos fechados
+	TotalMin  int                `json:"totalMin"`
+	User      PersonRef          `json:"user"`
+	WeekStart openapi_types.Date `json:"weekStart"`
+}
+
+// TimesheetDecision defines model for TimesheetDecision.
+type TimesheetDecision struct {
+	Comment *string `json:"comment,omitempty"`
+}
+
+// TimesheetStatus defines model for TimesheetStatus.
+type TimesheetStatus string
+
 // User defines model for User.
 type User struct {
 	Active   bool               `json:"active"`
@@ -328,6 +392,9 @@ type TeamId = openapi_types.UUID
 // UserId defines model for UserId.
 type UserId = openapi_types.UUID
 
+// WeekStart defines model for WeekStart.
+type WeekStart = openapi_types.Date
+
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
 
@@ -358,6 +425,9 @@ type PreconditionFailed = Error
 // PreconditionRequired defines model for PreconditionRequired.
 type PreconditionRequired = Error
 
+// TimesheetConflict defines model for TimesheetConflict.
+type TimesheetConflict = Error
+
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
 
@@ -367,6 +437,12 @@ type Unprocessable = Error
 // ListActivitiesParams defines parameters for ListActivities.
 type ListActivitiesParams struct {
 	IncludeInactive *bool `form:"includeInactive,omitempty" json:"includeInactive,omitempty"`
+}
+
+// ListTeamTimesheetsParams defines parameters for ListTeamTimesheets.
+type ListTeamTimesheetsParams struct {
+	// WeekStart Segunda-feira da semana (AAAA-MM-DD)
+	WeekStart openapi_types.Date `form:"weekStart" json:"weekStart"`
 }
 
 // ListTimeEntriesParams defines parameters for ListTimeEntries.
@@ -409,6 +485,15 @@ type CreateActivityJSONRequestBody = ActivityCreate
 // UpdateActivityJSONRequestBody defines body for UpdateActivity for application/json ContentType.
 type UpdateActivityJSONRequestBody = ActivityUpdate
 
+// SetClosedPeriodJSONRequestBody defines body for SetClosedPeriod for application/json ContentType.
+type SetClosedPeriodJSONRequestBody = ClosedPeriod
+
+// ApproveTimesheetJSONRequestBody defines body for ApproveTimesheet for application/json ContentType.
+type ApproveTimesheetJSONRequestBody = TimesheetDecision
+
+// ReturnTimesheetJSONRequestBody defines body for ReturnTimesheet for application/json ContentType.
+type ReturnTimesheetJSONRequestBody = TimesheetDecision
+
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamInput
 
@@ -441,6 +526,12 @@ type ServerInterface interface {
 	// Altera, desativa ou reativa uma atividade (admin)
 	// (PATCH /activities/{activityId})
 	UpdateActivity(w http.ResponseWriter, r *http.Request, activityId ActivityId)
+	// Até que dia as horas da organização estão fechadas
+	// (GET /closed-period)
+	GetClosedPeriod(w http.ResponseWriter, r *http.Request)
+	// Fecha (ou reabre) as horas até um dia (admin)
+	// (PUT /closed-period)
+	SetClosedPeriod(w http.ResponseWriter, r *http.Request)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -456,6 +547,18 @@ type ServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// A semana de cada pessoa que quem pede pode aprovar
+	// (GET /team-timesheets)
+	ListTeamTimesheets(w http.ResponseWriter, r *http.Request, params ListTeamTimesheetsParams)
+	// A semana de uma pessoa da equipe, com os blocos
+	// (GET /team-timesheets/{userId}/{weekStart})
+	GetTeamTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart)
+	// Aprova uma semana enviada (gestor da equipe ou admin)
+	// (POST /team-timesheets/{userId}/{weekStart}/approve)
+	ApproveTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart)
+	// Devolve uma semana para a pessoa corrigir
+	// (POST /team-timesheets/{userId}/{weekStart}/return)
+	ReturnTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart)
 	// Equipes da organização, com membros (admin)
 	// (GET /teams)
 	ListTeams(w http.ResponseWriter, r *http.Request)
@@ -492,6 +595,15 @@ type ServerInterface interface {
 	// Altera um lançamento
 	// (PATCH /time-entries/{id})
 	UpdateTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateTimeEntryParams)
+	// A semana da pessoa logada
+	// (GET /timesheets/{weekStart})
+	GetMyTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart)
+	// Envia a semana para aprovação
+	// (POST /timesheets/{weekStart}/submit)
+	SubmitTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart)
+	// Cancela o envio de uma semana ainda não aprovada
+	// (POST /timesheets/{weekStart}/withdraw)
+	WithdrawTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart)
 	// Pessoas da organização (admin)
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request)
@@ -596,6 +708,46 @@ func (siw *ServerInterfaceWrapper) UpdateActivity(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetClosedPeriod operation middleware
+func (siw *ServerInterfaceWrapper) GetClosedPeriod(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetClosedPeriod(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetClosedPeriod operation middleware
+func (siw *ServerInterfaceWrapper) SetClosedPeriod(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetClosedPeriod(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -681,6 +833,166 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTeamTimesheets operation middleware
+func (siw *ServerInterfaceWrapper) ListTeamTimesheets(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTeamTimesheetsParams
+
+	// ------------- Required query parameter "weekStart" -------------
+
+	if paramValue := r.URL.Query().Get("weekStart"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "weekStart"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "weekStart", r.URL.Query(), &params.WeekStart)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeamTimesheets(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTeamTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) GetTeamTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTeamTimesheet(w, r, userId, weekStart)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ApproveTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) ApproveTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ApproveTimesheet(w, r, userId, weekStart)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReturnTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) ReturnTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReturnTimesheet(w, r, userId, weekStart)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1160,6 +1472,99 @@ func (siw *ServerInterfaceWrapper) UpdateTimeEntry(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) GetMyTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyTimesheet(w, r, weekStart)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SubmitTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) SubmitTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SubmitTimesheet(w, r, weekStart)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawTimesheet operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawTimesheet(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "weekStart" -------------
+	var weekStart WeekStart
+
+	err = runtime.BindStyledParameterWithOptions("simple", "weekStart", r.PathValue("weekStart"), &weekStart, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "weekStart", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawTimesheet(w, r, weekStart)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -1348,11 +1753,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/activities", wrapper.ListActivities)
 	m.HandleFunc("POST "+options.BaseURL+"/activities", wrapper.CreateActivity)
 	m.HandleFunc("PATCH "+options.BaseURL+"/activities/{activityId}", wrapper.UpdateActivity)
+	m.HandleFunc("GET "+options.BaseURL+"/closed-period", wrapper.GetClosedPeriod)
+	m.HandleFunc("PUT "+options.BaseURL+"/closed-period", wrapper.SetClosedPeriod)
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/jira", wrapper.DeleteJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira", wrapper.GetJiraConnection)
 	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc("GET "+options.BaseURL+"/team-timesheets", wrapper.ListTeamTimesheets)
+	m.HandleFunc("GET "+options.BaseURL+"/team-timesheets/{userId}/{weekStart}", wrapper.GetTeamTimesheet)
+	m.HandleFunc("POST "+options.BaseURL+"/team-timesheets/{userId}/{weekStart}/approve", wrapper.ApproveTimesheet)
+	m.HandleFunc("POST "+options.BaseURL+"/team-timesheets/{userId}/{weekStart}/return", wrapper.ReturnTimesheet)
 	m.HandleFunc("GET "+options.BaseURL+"/teams", wrapper.ListTeams)
 	m.HandleFunc("POST "+options.BaseURL+"/teams", wrapper.CreateTeam)
 	m.HandleFunc("DELETE "+options.BaseURL+"/teams/{teamId}", wrapper.DeleteTeam)
@@ -1365,6 +1776,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/time-entries/{id}", wrapper.DeleteTimeEntry)
 	m.HandleFunc("GET "+options.BaseURL+"/time-entries/{id}", wrapper.GetTimeEntry)
 	m.HandleFunc("PATCH "+options.BaseURL+"/time-entries/{id}", wrapper.UpdateTimeEntry)
+	m.HandleFunc("GET "+options.BaseURL+"/timesheets/{weekStart}", wrapper.GetMyTimesheet)
+	m.HandleFunc("POST "+options.BaseURL+"/timesheets/{weekStart}/submit", wrapper.SubmitTimesheet)
+	m.HandleFunc("POST "+options.BaseURL+"/timesheets/{weekStart}/withdraw", wrapper.WithdrawTimesheet)
 	m.HandleFunc("GET "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc("PATCH "+options.BaseURL+"/users/{userId}", wrapper.UpdateUser)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
@@ -1391,6 +1805,8 @@ type NotFoundJSONResponse Error
 type PreconditionFailedJSONResponse Error
 
 type PreconditionRequiredJSONResponse Error
+
+type TimesheetConflictJSONResponse Error
 
 type UnauthenticatedJSONResponse Error
 
@@ -1547,6 +1963,66 @@ func (response UpdateActivity409JSONResponse) VisitUpdateActivityResponse(w http
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetClosedPeriodRequestObject struct {
+}
+
+type GetClosedPeriodResponseObject interface {
+	VisitGetClosedPeriodResponse(w http.ResponseWriter) error
+}
+
+type GetClosedPeriod200JSONResponse ClosedPeriod
+
+func (response GetClosedPeriod200JSONResponse) VisitGetClosedPeriodResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetClosedPeriod401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetClosedPeriod401JSONResponse) VisitGetClosedPeriodResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetClosedPeriodRequestObject struct {
+	Body *SetClosedPeriodJSONRequestBody
+}
+
+type SetClosedPeriodResponseObject interface {
+	VisitSetClosedPeriodResponse(w http.ResponseWriter) error
+}
+
+type SetClosedPeriod200JSONResponse ClosedPeriod
+
+func (response SetClosedPeriod200JSONResponse) VisitSetClosedPeriodResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetClosedPeriod401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SetClosedPeriod401JSONResponse) VisitSetClosedPeriodResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SetClosedPeriod403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response SetClosedPeriod403JSONResponse) VisitSetClosedPeriodResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetHealthRequestObject struct {
 }
 
@@ -1685,6 +2161,223 @@ type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
 func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeamTimesheetsRequestObject struct {
+	Params ListTeamTimesheetsParams
+}
+
+type ListTeamTimesheetsResponseObject interface {
+	VisitListTeamTimesheetsResponse(w http.ResponseWriter) error
+}
+
+type ListTeamTimesheets200JSONResponse TeamTimesheetList
+
+func (response ListTeamTimesheets200JSONResponse) VisitListTeamTimesheetsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeamTimesheets400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListTeamTimesheets400JSONResponse) VisitListTeamTimesheetsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeamTimesheets401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTeamTimesheets401JSONResponse) VisitListTeamTimesheetsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTeamTimesheetRequestObject struct {
+	UserId    UserId    `json:"userId"`
+	WeekStart WeekStart `json:"weekStart"`
+}
+
+type GetTeamTimesheetResponseObject interface {
+	VisitGetTeamTimesheetResponse(w http.ResponseWriter) error
+}
+
+type GetTeamTimesheet200JSONResponse Timesheet
+
+func (response GetTeamTimesheet200JSONResponse) VisitGetTeamTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTeamTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetTeamTimesheet400JSONResponse) VisitGetTeamTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTeamTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetTeamTimesheet401JSONResponse) VisitGetTeamTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTeamTimesheet403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetTeamTimesheet403JSONResponse) VisitGetTeamTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTeamTimesheet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetTeamTimesheet404JSONResponse) VisitGetTeamTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheetRequestObject struct {
+	UserId    UserId    `json:"userId"`
+	WeekStart WeekStart `json:"weekStart"`
+	Body      *ApproveTimesheetJSONRequestBody
+}
+
+type ApproveTimesheetResponseObject interface {
+	VisitApproveTimesheetResponse(w http.ResponseWriter) error
+}
+
+type ApproveTimesheet200JSONResponse Timesheet
+
+func (response ApproveTimesheet200JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ApproveTimesheet400JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ApproveTimesheet401JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheet403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ApproveTimesheet403JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ApproveTimesheet404JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ApproveTimesheet409JSONResponse struct{ TimesheetConflictJSONResponse }
+
+func (response ApproveTimesheet409JSONResponse) VisitApproveTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheetRequestObject struct {
+	UserId    UserId    `json:"userId"`
+	WeekStart WeekStart `json:"weekStart"`
+	Body      *ReturnTimesheetJSONRequestBody
+}
+
+type ReturnTimesheetResponseObject interface {
+	VisitReturnTimesheetResponse(w http.ResponseWriter) error
+}
+
+type ReturnTimesheet200JSONResponse Timesheet
+
+func (response ReturnTimesheet200JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ReturnTimesheet400JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ReturnTimesheet401JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheet403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ReturnTimesheet403JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheet404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response ReturnTimesheet404JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ReturnTimesheet409JSONResponse struct{ TimesheetConflictJSONResponse }
+
+func (response ReturnTimesheet409JSONResponse) VisitReturnTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -2348,6 +3041,156 @@ func (response UpdateTimeEntry428JSONResponse) VisitUpdateTimeEntryResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetMyTimesheetRequestObject struct {
+	WeekStart WeekStart `json:"weekStart"`
+}
+
+type GetMyTimesheetResponseObject interface {
+	VisitGetMyTimesheetResponse(w http.ResponseWriter) error
+}
+
+type GetMyTimesheet200JSONResponse Timesheet
+
+func (response GetMyTimesheet200JSONResponse) VisitGetMyTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetMyTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetMyTimesheet400JSONResponse) VisitGetMyTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetMyTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMyTimesheet401JSONResponse) VisitGetMyTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheetRequestObject struct {
+	WeekStart WeekStart `json:"weekStart"`
+}
+
+type SubmitTimesheetResponseObject interface {
+	VisitSubmitTimesheetResponse(w http.ResponseWriter) error
+}
+
+type SubmitTimesheet200JSONResponse Timesheet
+
+func (response SubmitTimesheet200JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response SubmitTimesheet400JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SubmitTimesheet401JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheet403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response SubmitTimesheet403JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheet409JSONResponse struct{ TimesheetConflictJSONResponse }
+
+func (response SubmitTimesheet409JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SubmitTimesheet422JSONResponse struct{ UnprocessableJSONResponse }
+
+func (response SubmitTimesheet422JSONResponse) VisitSubmitTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WithdrawTimesheetRequestObject struct {
+	WeekStart WeekStart `json:"weekStart"`
+}
+
+type WithdrawTimesheetResponseObject interface {
+	VisitWithdrawTimesheetResponse(w http.ResponseWriter) error
+}
+
+type WithdrawTimesheet200JSONResponse Timesheet
+
+func (response WithdrawTimesheet200JSONResponse) VisitWithdrawTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WithdrawTimesheet400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response WithdrawTimesheet400JSONResponse) VisitWithdrawTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WithdrawTimesheet401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response WithdrawTimesheet401JSONResponse) VisitWithdrawTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WithdrawTimesheet403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response WithdrawTimesheet403JSONResponse) VisitWithdrawTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type WithdrawTimesheet409JSONResponse struct{ TimesheetConflictJSONResponse }
+
+func (response WithdrawTimesheet409JSONResponse) VisitWithdrawTimesheetResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type ListUsersRequestObject struct {
 }
 
@@ -2472,6 +3315,12 @@ type StrictServerInterface interface {
 	// Altera, desativa ou reativa uma atividade (admin)
 	// (PATCH /activities/{activityId})
 	UpdateActivity(ctx context.Context, request UpdateActivityRequestObject) (UpdateActivityResponseObject, error)
+	// Até que dia as horas da organização estão fechadas
+	// (GET /closed-period)
+	GetClosedPeriod(ctx context.Context, request GetClosedPeriodRequestObject) (GetClosedPeriodResponseObject, error)
+	// Fecha (ou reabre) as horas até um dia (admin)
+	// (PUT /closed-period)
+	SetClosedPeriod(ctx context.Context, request SetClosedPeriodRequestObject) (SetClosedPeriodResponseObject, error)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -2487,6 +3336,18 @@ type StrictServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// A semana de cada pessoa que quem pede pode aprovar
+	// (GET /team-timesheets)
+	ListTeamTimesheets(ctx context.Context, request ListTeamTimesheetsRequestObject) (ListTeamTimesheetsResponseObject, error)
+	// A semana de uma pessoa da equipe, com os blocos
+	// (GET /team-timesheets/{userId}/{weekStart})
+	GetTeamTimesheet(ctx context.Context, request GetTeamTimesheetRequestObject) (GetTeamTimesheetResponseObject, error)
+	// Aprova uma semana enviada (gestor da equipe ou admin)
+	// (POST /team-timesheets/{userId}/{weekStart}/approve)
+	ApproveTimesheet(ctx context.Context, request ApproveTimesheetRequestObject) (ApproveTimesheetResponseObject, error)
+	// Devolve uma semana para a pessoa corrigir
+	// (POST /team-timesheets/{userId}/{weekStart}/return)
+	ReturnTimesheet(ctx context.Context, request ReturnTimesheetRequestObject) (ReturnTimesheetResponseObject, error)
 	// Equipes da organização, com membros (admin)
 	// (GET /teams)
 	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
@@ -2523,6 +3384,15 @@ type StrictServerInterface interface {
 	// Altera um lançamento
 	// (PATCH /time-entries/{id})
 	UpdateTimeEntry(ctx context.Context, request UpdateTimeEntryRequestObject) (UpdateTimeEntryResponseObject, error)
+	// A semana da pessoa logada
+	// (GET /timesheets/{weekStart})
+	GetMyTimesheet(ctx context.Context, request GetMyTimesheetRequestObject) (GetMyTimesheetResponseObject, error)
+	// Envia a semana para aprovação
+	// (POST /timesheets/{weekStart}/submit)
+	SubmitTimesheet(ctx context.Context, request SubmitTimesheetRequestObject) (SubmitTimesheetResponseObject, error)
+	// Cancela o envio de uma semana ainda não aprovada
+	// (POST /timesheets/{weekStart}/withdraw)
+	WithdrawTimesheet(ctx context.Context, request WithdrawTimesheetRequestObject) (WithdrawTimesheetResponseObject, error)
 	// Pessoas da organização (admin)
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -2653,6 +3523,61 @@ func (sh *strictHandler) UpdateActivity(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// GetClosedPeriod operation middleware
+func (sh *strictHandler) GetClosedPeriod(w http.ResponseWriter, r *http.Request) {
+	var request GetClosedPeriodRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetClosedPeriod(ctx, request.(GetClosedPeriodRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetClosedPeriod")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetClosedPeriodResponseObject); ok {
+		if err := validResponse.VisitGetClosedPeriodResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetClosedPeriod operation middleware
+func (sh *strictHandler) SetClosedPeriod(w http.ResponseWriter, r *http.Request) {
+	var request SetClosedPeriodRequestObject
+
+	var body SetClosedPeriodJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SetClosedPeriod(ctx, request.(SetClosedPeriodRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetClosedPeriod")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetClosedPeriodResponseObject); ok {
+		if err := validResponse.VisitSetClosedPeriodResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthRequestObject
@@ -2766,6 +3691,127 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeamTimesheets operation middleware
+func (sh *strictHandler) ListTeamTimesheets(w http.ResponseWriter, r *http.Request, params ListTeamTimesheetsParams) {
+	var request ListTeamTimesheetsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeamTimesheets(ctx, request.(ListTeamTimesheetsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeamTimesheets")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamTimesheetsResponseObject); ok {
+		if err := validResponse.VisitListTeamTimesheetsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTeamTimesheet operation middleware
+func (sh *strictHandler) GetTeamTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart) {
+	var request GetTeamTimesheetRequestObject
+
+	request.UserId = userId
+	request.WeekStart = weekStart
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTeamTimesheet(ctx, request.(GetTeamTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTeamTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTeamTimesheetResponseObject); ok {
+		if err := validResponse.VisitGetTeamTimesheetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ApproveTimesheet operation middleware
+func (sh *strictHandler) ApproveTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart) {
+	var request ApproveTimesheetRequestObject
+
+	request.UserId = userId
+	request.WeekStart = weekStart
+
+	var body ApproveTimesheetJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ApproveTimesheet(ctx, request.(ApproveTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ApproveTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ApproveTimesheetResponseObject); ok {
+		if err := validResponse.VisitApproveTimesheetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReturnTimesheet operation middleware
+func (sh *strictHandler) ReturnTimesheet(w http.ResponseWriter, r *http.Request, userId UserId, weekStart WeekStart) {
+	var request ReturnTimesheetRequestObject
+
+	request.UserId = userId
+	request.WeekStart = weekStart
+
+	var body ReturnTimesheetJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ReturnTimesheet(ctx, request.(ReturnTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReturnTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReturnTimesheetResponseObject); ok {
+		if err := validResponse.VisitReturnTimesheetResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3127,6 +4173,84 @@ func (sh *strictHandler) UpdateTimeEntry(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetMyTimesheet operation middleware
+func (sh *strictHandler) GetMyTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart) {
+	var request GetMyTimesheetRequestObject
+
+	request.WeekStart = weekStart
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMyTimesheet(ctx, request.(GetMyTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyTimesheetResponseObject); ok {
+		if err := validResponse.VisitGetMyTimesheetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SubmitTimesheet operation middleware
+func (sh *strictHandler) SubmitTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart) {
+	var request SubmitTimesheetRequestObject
+
+	request.WeekStart = weekStart
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SubmitTimesheet(ctx, request.(SubmitTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SubmitTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SubmitTimesheetResponseObject); ok {
+		if err := validResponse.VisitSubmitTimesheetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawTimesheet operation middleware
+func (sh *strictHandler) WithdrawTimesheet(w http.ResponseWriter, r *http.Request, weekStart WeekStart) {
+	var request WithdrawTimesheetRequestObject
+
+	request.WeekStart = weekStart
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.WithdrawTimesheet(ctx, request.(WithdrawTimesheetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawTimesheet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawTimesheetResponseObject); ok {
+		if err := validResponse.VisitWithdrawTimesheetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListUsers operation middleware
 func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	var request ListUsersRequestObject
@@ -3211,108 +4335,133 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
-	"/8Vl7KRlbgAA",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file
