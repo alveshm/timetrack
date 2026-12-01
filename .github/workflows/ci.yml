@@ -58,9 +58,12 @@ jobs:
         run: curl -fsS http://localhost:5173/api/v1/health
       - name: Página do web
         run: curl -fsS http://localhost:5173/ | grep -q '<div id="root">'
-      - name: Logs
+      - name: Logs e health checks
         if: failure()
-        run: docker compose logs
+        run: |
+          docker compose ps -a
+          for c in $(docker compose ps -aq); do docker inspect --format '{{.Name}} {{json .State.Health}}' "$c"; done
+          docker compose logs
       - name: Derrubar
         if: always()
         run: docker compose down -v
