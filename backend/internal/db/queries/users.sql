@@ -21,3 +21,17 @@ SELECT
 FROM users u
 JOIN organizations o ON o.id = u.organization_id
 WHERE u.id = @id;
+
+-- name: GetUserInOrganization :one
+SELECT * FROM users
+WHERE organization_id = @organization_id AND id = @id;
+
+-- name: UpdateUserByAdmin :one
+-- Só os campos não nulos mudam. Filtra pela organização da sessão.
+UPDATE users
+SET name = coalesce(sqlc.narg('name'), name),
+    role = coalesce(sqlc.narg('role'), role),
+    timezone = coalesce(sqlc.narg('timezone'), timezone),
+    active = coalesce(sqlc.narg('active'), active)
+WHERE organization_id = @organization_id AND id = @id
+RETURNING *;
