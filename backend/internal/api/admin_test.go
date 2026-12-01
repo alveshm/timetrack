@@ -174,28 +174,28 @@ func TestUsers(t *testing.T) {
 	var e api.Error
 	expectStatus(t, "membro não lista", member.call("GET", "/users", nil, &e), 403)
 
-	// Cadastro antes do primeiro acesso: o login liga a conta pelo e-mail.
+	expectStatus(t, "cadastro pelo admin não existe", admin.call("POST", "/users", map[string]string{"email": "caio@empresa.com", "name": "Caio"}, nil), 405)
+
+	// Papel: membro vira gestor.
 	mgr := api.Manager
 	var caio api.User
-	expectStatus(t, "cadastrar", admin.call("POST", "/users", api.UserCreate{Email: "Caio@empresa.com", Name: "Caio", Role: &mgr}, &caio), 201)
-	if caio.Linked || caio.Role != api.Manager || caio.Timezone != "America/Sao_Paulo" || !caio.Active {
-		t.Fatalf("pessoa cadastrada: %+v", caio)
+	expectStatus(t, "promover", admin.call("PATCH", "/users/"+member.me.Id.String(), api.UserUpdate{Role: &mgr}, &caio), 200)
+	if caio.Role != api.Manager {
+		t.Fatalf("papel: %+v", caio)
 	}
-	expectStatus(t, "e-mail repetido", admin.call("POST", "/users", api.UserCreate{Email: "caio@EMPRESA.com", Name: "Outro"}, &e), 409)
-	expectStatus(t, "e-mail inválido", admin.call("POST", "/users", api.UserCreate{Email: "caio", Name: "Caio"}, &e), 400)
+	var me api.Me
+	member.call("GET", "/me", nil, &me)
+	if me.Role != api.Manager {
+		t.Fatalf("a sessão devia ver o papel novo: %s", me.Role)
+	}
 	badTZ := "Marte/Olympus"
-	expectStatus(t, "fuso inválido", admin.call("POST", "/users", api.UserCreate{Email: "d@empresa.com", Name: "D", Timezone: &badTZ}, &e), 400)
-
-	caioSession := a.login("caio@empresa.com", "")
-	if caioSession.me.Id != caio.Id || caioSession.me.Role != api.Manager {
-		t.Fatalf("login não ligou ao cadastro: %+v", caioSession.me)
-	}
+	expectStatus(t, "fuso inválido", admin.call("PATCH", "/users/"+member.me.Id.String(), api.UserUpdate{Timezone: &badTZ}, &e), 400)
 
 	// Mudar papel e fuso.
 	tz := "Europe/Lisbon"
 	var updated api.User
 	expectStatus(t, "mudar fuso", admin.call("PATCH", "/users/"+member.me.Id.String(), api.UserUpdate{Timezone: &tz}, &updated), 200)
-	if updated.Timezone != tz || updated.Role != api.Member || !updated.Linked {
+	if updated.Timezone != tz || updated.Role != api.Manager {
 		t.Fatalf("PATCH: %+v", updated)
 	}
 
@@ -214,10 +214,10 @@ func TestUsers(t *testing.T) {
 
 	var list api.UserList
 	expectStatus(t, "listar", admin.call("GET", "/users", nil, &list), 200)
-	if len(list.Items) != 3 {
+	if len(list.Items) != 2 {
 		t.Fatalf("pessoas: %+v", list.Items)
 	}
-	assertAudit(t, a.pool, member.me.Id, []string{"update", "update"})
+	assertAudit(t, a.pool, member.me.Id, []string{"update", "update", "update"})
 }
 
 func TestTeams(t *testing.T) {

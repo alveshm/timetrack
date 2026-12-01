@@ -21,8 +21,8 @@ function json(body: unknown, status = 200) {
 function fakeApi(who: Me = me) {
   const activities: Activity[] = [];
   const users: User[] = [
-    { id: "u-ana", email: "ana@empresa.com", name: "Ana", role: "admin", timezone: "America/Sao_Paulo", active: true, linked: true },
-    { id: "u-bia", email: "bia@empresa.com", name: "Bia", role: "member", timezone: "America/Sao_Paulo", active: true, linked: true },
+    { id: "u-ana", email: "ana@empresa.com", name: "Ana", role: "admin", timezone: "America/Sao_Paulo", active: true },
+    { id: "u-bia", email: "bia@empresa.com", name: "Bia", role: "member", timezone: "America/Sao_Paulo", active: true },
   ];
   const teams: Team[] = [];
   const writes: Array<[string, string, string | null]> = [];
@@ -52,6 +52,12 @@ function fakeApi(who: Me = me) {
       return json(a);
     }
     if (path === "/users") return json({ items: users });
+    const usr = path.match(/^\/users\/(.+)$/);
+    if (usr && req.method === "PATCH") {
+      const u = users.find((x) => x.id === usr[1])!;
+      Object.assign(u, body);
+      return json(u);
+    }
     if (path === "/teams" && req.method === "GET") return json({ items: teams });
     if (path === "/teams" && req.method === "POST") {
       const t: Team = { id: `t-${teams.length}`, name: body.name, members: [] };
@@ -68,7 +74,7 @@ function fakeApi(who: Me = me) {
     }
     return json({ code: "not_found", message: "não encontrado" }, 404);
   };
-  return { handler, activities, teams, writes };
+  return { handler, activities, users, teams, writes };
 }
 
 function renderAt(path: string, handler: (req: Request) => Promise<Response>) {
@@ -140,4 +146,17 @@ it("cria uma equipe e põe uma gestora", async () => {
 
   expect(await within(team).findByText("Bia")).toBeInTheDocument();
   expect(fake.teams[0]?.members).toEqual([{ userId: "u-bia", name: "Bia", email: "bia@empresa.com", isManager: true }]);
+});
+
+it("muda o papel de uma pessoa e não deixa o admin mudar o próprio", async () => {
+  const fake = fakeApi();
+  renderAt("/admin", fake.handler);
+
+  fireEvent.click(await screen.findByRole("tab", { name: "Pessoas" }));
+  expect(await screen.findByLabelText("Papel de Ana")).toBeDisabled();
+  expect(screen.queryByRole("button", { name: "Cadastrar pessoa" })).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText("Papel de Bia"), { target: { value: "manager" } });
+  await waitFor(() => expect(fake.users[1]?.role).toBe("manager"));
+  expect(fake.writes).toContainEqual(["PATCH", "/users/u-bia", "csrf-123"]);
 });

@@ -182,34 +182,6 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
-    post:
-      operationId: createUser
-      tags: [admin]
-      summary: Cadastra uma pessoa antes do primeiro acesso (admin)
-      description: |
-        A pessoa fica ligada à conta Microsoft no primeiro login com o mesmo
-        e-mail, já com o papel e o fuso definidos aqui.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UserCreate"
-      responses:
-        "201":
-          description: Pessoa cadastrada
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/User"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
   /users/{userId}:
     parameters:
       - $ref: "#/components/parameters/UserId"
@@ -552,7 +524,7 @@ components:
           type: boolean
     User:
       type: object
-      required: [id, email, name, role, timezone, active, linked]
+      required: [id, email, name, role, timezone, active]
       properties:
         id:
           type: string
@@ -568,9 +540,6 @@ components:
           example: America/Sao_Paulo
         active:
           type: boolean
-        linked:
-          type: boolean
-          description: Se a pessoa já entrou com a conta Microsoft.
     UserList:
       type: object
       required: [items]
@@ -579,23 +548,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/User"
-    UserCreate:
-      type: object
-      required: [email, name]
-      properties:
-        email:
-          type: string
-          minLength: 3
-          maxLength: 254
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        role:
-          $ref: "#/components/schemas/Role"
-        timezone:
-          type: string
-          description: Fuso IANA. Sem ele, vale o fuso padrão da organização.
     UserUpdate:
       type: object
       description: Só os campos enviados mudam.

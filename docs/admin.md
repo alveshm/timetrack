@@ -15,11 +15,10 @@ lançamentos e relatórios.
 
 ## Pessoas
 
-- Quem entra com a conta Microsoft é cadastrado sozinho no primeiro acesso (a
-  primeira pessoa da organização vira admin).
-- O admin pode **cadastrar antes**, com e-mail, nome e papel. No primeiro login
-  com o mesmo e-mail a conta Microsoft é ligada a esse cadastro. Até lá a pessoa
-  aparece como "Ainda não entrou".
+- Cada pessoa cria a própria conta na tela de login. O admin não cadastra
+  pessoas: uma conta criada por ele ficaria sem senha e travaria o cadastro
+  daquele e-mail.
+- O admin lista quem se cadastrou, muda papel e fuso e desativa quem saiu.
 - **Desativar** encerra as sessões da pessoa na hora e impede novos logins.
 - O admin não pode tirar o próprio papel de admin nem se desativar, para a
   organização não ficar sem admin. Outro admin pode.
@@ -38,7 +37,7 @@ o papel da pessoa. Apagar uma equipe só desfaz os vínculos: as pessoas ficam.
 | --- | --- |
 | `GET /activities` | todos (só ativas); admin com `?includeInactive=true` vê todas |
 | `POST /activities`, `PATCH /activities/{id}` | admin |
-| `GET/POST /users`, `PATCH /users/{id}` | admin |
+| `GET /users`, `PATCH /users/{id}` | admin |
 | `GET/POST /teams`, `PATCH/DELETE /teams/{id}` | admin |
 | `PUT/DELETE /teams/{id}/members/{userId}` | admin |
 
