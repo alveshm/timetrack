@@ -3,7 +3,8 @@
 // Cria:
 //   - Log Analytics e Application Insights (logs, traces e alertas)
 //   - Azure Container Registry para as imagens
-//   - Key Vault com os segredos que os apps leem (database-url e entra-client-secret)
+//   - Key Vault com os segredos que os apps leem (database-url e, com login
+//     Microsoft, entra-client-secret)
 //   - PostgreSQL 16 Flexible Server
 //   - Ambiente do Container Apps com o agente OpenTelemetry gerenciado, que
 //     manda os traces dos apps para o Application Insights
@@ -53,15 +54,18 @@ param minReplicas int = 0
 @description('Fração dos traces amostrados (0 a 1).')
 param traceSampleRatio string = '1'
 
-@description('Login: "Directory (tenant) ID" do registro de app no Entra ID. Ver docs/login.md.')
-param entraTenantId string
+@description('Login Microsoft (opcional): "Directory (tenant) ID" do registro de app no Entra ID. Vazio deixa só e-mail e senha. Ver docs/login.md.')
+param entraTenantId string = ''
 
-@description('Login: "Application (client) ID" do registro de app no Entra ID.')
-param entraClientId string
+@description('Login Microsoft (opcional): "Application (client) ID" do registro de app no Entra ID.')
+param entraClientId string = ''
 
-@description('Login: segredo do registro de app. Vem de um segredo do GitHub e fica no Key Vault.')
+@description('Login Microsoft (opcional): segredo do registro de app. Vem de um segredo do GitHub e fica no Key Vault.')
 @secure()
-param entraClientSecret string
+param entraClientSecret string = ''
+
+@description('Cadastro com senha: só aceita e-mails destes domínios, separados por vírgula. Vazio aceita qualquer um.')
+param signupAllowedDomains string = ''
 
 @description('Endereço público do sistema, se houver domínio próprio. Vazio usa o endereço do Container App web.')
 param publicUrl string = ''
@@ -214,7 +218,9 @@ resource databaseUrlSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
-resource entraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+var microsoftLogin = !empty(entraClientId)
+
+resource entraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (microsoftLogin) {
   parent: vault
   name: 'entra-client-secret'
   properties: {
@@ -265,18 +271,19 @@ var registries = [
   }
 ]
 
-var secrets = [
+var secrets = concat([
   {
     name: 'database-url'
     keyVaultUrl: databaseUrlSecret.properties.secretUri
     identity: appIdentity.id
   }
+], microsoftLogin ? [
   {
     name: 'entra-client-secret'
-    keyVaultUrl: entraClientSecretSecret.properties.secretUri
+    keyVaultUrl: '${vault.properties.vaultUri}secrets/entra-client-secret'
     identity: appIdentity.id
   }
-]
+] : [])
 
 // O web é público em https://<nome>.<domínio do ambiente>; o callback do login
 // fica em <publicUrl>/api/v1/auth/callback e precisa estar no registro de app.
@@ -290,12 +297,18 @@ var backendEnv = [
   // O agente gerenciado só aceita traces e logs para o Application Insights.
   // Métricas de CPU, memória, requisições e reinícios vêm da própria plataforma.
   { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
-  // Login (só a API usa; worker e migrate ignoram).
+]
+
+// Login (só a API usa; worker e migrate ignoram). E-mail e senha sempre; a
+// conta Microsoft só com o registro de app configurado.
+var authEnv = concat([
   { name: 'PUBLIC_URL', value: effectivePublicUrl }
+  { name: 'SIGNUP_ALLOWED_DOMAINS', value: signupAllowedDomains }
+], microsoftLogin ? [
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-]
+] : [])
 
 var identity = {
   type: 'UserAssigned'
@@ -311,7 +324,7 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = if (deployMigrateJob) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'
@@ -350,7 +363,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'
@@ -374,7 +387,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: backendEnv
+          env: concat(backendEnv, authEnv)
           probes: [
             {
               type: 'Liveness'
@@ -409,7 +422,7 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'

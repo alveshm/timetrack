@@ -64,6 +64,7 @@ jobs:
           ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
           ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           registry=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -145,6 +146,7 @@ jobs:
           ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
           ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           job=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -184,6 +186,7 @@ jobs:
           ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
           ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           url=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \

@@ -15,14 +15,17 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/db"
 )
 
-// Rotas do login. Ficam fora do contrato OpenAPI porque são navegação do
-// navegador (redirecionamentos e um formulário), não chamadas da SPA.
+// Rotas do login. Ficam fora do contrato OpenAPI porque gravam e apagam o
+// cookie de sessão e, no caso da Microsoft, são navegação do navegador.
+// Estão descritas em docs/login.md.
 const (
-	PathPrefix   = "/api/v1/auth/"
-	pathLogin    = PathPrefix + "login"
-	pathCallback = PathPrefix + "callback"
-	pathDevLogin = PathPrefix + "dev-login"
-	pathLogout   = PathPrefix + "logout"
+	PathPrefix        = "/api/v1/auth/"
+	pathMethods       = PathPrefix + "methods"
+	pathLogin         = PathPrefix + "login"
+	pathCallback      = PathPrefix + "callback"
+	pathSignup        = PathPrefix + "signup"
+	pathPasswordLogin = PathPrefix + "password-login"
+	pathLogout        = PathPrefix + "logout"
 )
 
 // CSRFHeader é o cabeçalho com o token anti-CSRF da sessão.
@@ -45,8 +48,9 @@ type Auth struct {
 	now    func() time.Time
 }
 
-// New cria o Auth. Em modo Entra, a configuração do provedor (discovery) é
-// buscada no primeiro login, para a API subir mesmo com a Microsoft fora do ar.
+// New cria o Auth. Com o login Microsoft ligado, a configuração do provedor
+// (discovery) é buscada no primeiro login, para a API subir mesmo com a
+// Microsoft fora do ar.
 func New(cfg config.Auth, pool *pgxpool.Pool, logger *slog.Logger) *Auth {
 	a := &Auth{
 		cfg:    cfg,
@@ -59,22 +63,49 @@ func New(cfg config.Auth, pool *pgxpool.Pool, logger *slog.Logger) *Auth {
 		},
 		now: time.Now,
 	}
-	if cfg.Mode == config.AuthModeEntra {
+	if cfg.MicrosoftLogin() {
 		a.entra = &entraClient{cfg: cfg}
 	}
 	return a
 }
 
-// Routes registra as rotas de login no mux.
+// Routes registra as rotas de login no mux. Só existem as rotas dos jeitos de
+// entrar que estão ligados.
 func (a *Auth) Routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET "+pathLogin, a.handleLogin)
+	mux.HandleFunc("GET "+pathMethods, a.handleMethods)
 	mux.HandleFunc("POST "+pathLogout, a.handleLogout)
-	switch a.cfg.Mode {
-	case config.AuthModeEntra:
+	if a.cfg.MicrosoftLogin() {
+		mux.HandleFunc("GET "+pathLogin, a.handleLogin)
 		mux.HandleFunc("GET "+pathCallback, a.handleCallback)
-	case config.AuthModeDev:
-		mux.HandleFunc("POST "+pathDevLogin, a.handleDevLogin)
 	}
+	if a.cfg.PasswordLogin {
+		mux.HandleFunc("POST "+pathPasswordLogin, a.handlePasswordLogin)
+	}
+	if a.cfg.SignupEnabled {
+		mux.HandleFunc("POST "+pathSignup, a.handleSignup)
+	}
+}
+
+// Methods diz à tela de login quais jeitos de entrar estão ligados.
+type Methods struct {
+	Microsoft bool `json:"microsoft"`
+	Password  bool `json:"password"`
+	Signup    bool `json:"signup"`
+	// SignupDomains limita o cadastro a e-mails desses domínios; vazio aceita qualquer um.
+	SignupDomains []string `json:"signupDomains"`
+}
+
+func (a *Auth) handleMethods(w http.ResponseWriter, _ *http.Request) {
+	domains := a.cfg.SignupAllowedDomains
+	if domains == nil {
+		domains = []string{}
+	}
+	writeJSON(w, http.StatusOK, Methods{
+		Microsoft:     a.cfg.MicrosoftLogin(),
+		Password:      a.cfg.PasswordLogin,
+		Signup:        a.cfg.SignupEnabled,
+		SignupDomains: domains,
+	})
 }
 
 // Middleware põe a pessoa da sessão no contexto. Nas rotas protegidas (tudo
@@ -145,7 +176,8 @@ func (a *Auth) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// startSession cria a sessão da pessoa, grava o cookie e volta para a SPA.
+// startSession cria a sessão da pessoa que entrou pela Microsoft, grava o
+// cookie e volta para a SPA.
 func (a *Auth) startSession(w http.ResponseWriter, r *http.Request, id Identity, returnTo string) {
 	user, err := a.prov.provision(r.Context(), id)
 	switch {
@@ -159,14 +191,29 @@ func (a *Auth) startSession(w http.ResponseWriter, r *http.Request, id Identity,
 		a.loginFailed(w, r, "internal", err)
 		return
 	}
-	token, _, err := a.newSession(r.Context(), user.ID, r.UserAgent())
-	if err != nil {
+	if err := a.signIn(w, r, user, "microsoft"); err != nil {
 		a.loginFailed(w, r, "internal", err)
 		return
 	}
-	a.logger.InfoContext(r.Context(), "login", "user_id", user.ID, "organization_id", user.OrganizationID, "role", user.Role)
-	a.setSessionCookie(w, token)
 	http.Redirect(w, r, safeReturnTo(returnTo), http.StatusSeeOther)
+}
+
+// signIn cria a sessão e grava o cookie. Se o navegador já tinha uma sessão
+// (de outra pessoa, por exemplo), ela é encerrada.
+func (a *Auth) signIn(w http.ResponseWriter, r *http.Request, user db.User, method string) error {
+	if old, err := a.principalFromRequest(r); err == nil {
+		if err := a.q.DeleteSession(r.Context(), old.SessionID); err != nil {
+			return err
+		}
+	}
+	token, _, err := a.newSession(r.Context(), user.ID, r.UserAgent())
+	if err != nil {
+		return err
+	}
+	a.logger.InfoContext(r.Context(), "login", "method", method,
+		"user_id", user.ID, "organization_id", user.OrganizationID, "role", user.Role)
+	a.setSessionCookie(w, token)
+	return nil
 }
 
 // loginFailed volta para a SPA com um código que ela traduz numa mensagem.
@@ -190,7 +237,12 @@ func safeReturnTo(s string) string {
 }
 
 func writeError(w http.ResponseWriter, status int, code, msg string) {
+	writeJSON(w, status, map[string]string{"code": code, "message": msg})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": msg})
+	_ = json.NewEncoder(w).Encode(body)
 }

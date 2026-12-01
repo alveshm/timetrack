@@ -72,7 +72,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("api no ar", "addr", cfg.HTTPAddr, "auth_mode", authCfg.Mode, "version", buildinfo.Version, "commit", buildinfo.Commit)
+		logger.Info("api no ar", "addr", cfg.HTTPAddr, "password_login", authCfg.PasswordLogin, "signup", authCfg.SignupEnabled, "microsoft_login", authCfg.MicrosoftLogin(), "version", buildinfo.Version, "commit", buildinfo.Commit)
 		errCh <- srv.ListenAndServe()
 	}()
 

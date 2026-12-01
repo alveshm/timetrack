@@ -12,6 +12,30 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimOrganizationForTenant = `-- name: ClaimOrganizationForTenant :one
+UPDATE organizations
+SET entra_tenant_id = $1
+WHERE id = (SELECT id FROM organizations WHERE entra_tenant_id IS NULL ORDER BY created_at, id LIMIT 1)
+RETURNING id, name, default_timezone, jira_cloud_id, created_at, updated_at, entra_tenant_id
+`
+
+// No primeiro login Microsoft, liga o tenant à organização padrão se ela ainda
+// não tem tenant (por exemplo, criada por um cadastro com senha).
+func (q *Queries) ClaimOrganizationForTenant(ctx context.Context, entraTenantID *string) (Organization, error) {
+	row := q.db.QueryRow(ctx, claimOrganizationForTenant, entraTenantID)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DefaultTimezone,
+		&i.JiraCloudID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EntraTenantID,
+	)
+	return i, err
+}
+
 const countUsersInOrganization = `-- name: CountUsersInOrganization :one
 SELECT count(*) FROM users WHERE organization_id = $1
 `
@@ -154,6 +178,26 @@ func (q *Queries) EnsureOrganizationForTenant(ctx context.Context, arg EnsureOrg
 	return i, err
 }
 
+const getDefaultOrganization = `-- name: GetDefaultOrganization :one
+SELECT id, name, default_timezone, jira_cloud_id, created_at, updated_at, entra_tenant_id FROM organizations ORDER BY created_at, id LIMIT 1
+`
+
+// O sistema atende uma empresa só: a organização padrão é a mais antiga.
+func (q *Queries) GetDefaultOrganization(ctx context.Context) (Organization, error) {
+	row := q.db.QueryRow(ctx, getDefaultOrganization)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.DefaultTimezone,
+		&i.JiraCloudID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.EntraTenantID,
+	)
+	return i, err
+}
+
 const getOrganizationByEntraTenant = `-- name: GetOrganizationByEntraTenant :one
 SELECT id, name, default_timezone, jira_cloud_id, created_at, updated_at, entra_tenant_id FROM organizations WHERE entra_tenant_id = $1
 `
@@ -219,7 +263,7 @@ func (q *Queries) GetSessionByTokenHash(ctx context.Context, tokenHash []byte) (
 }
 
 const getUnlinkedUserByEmail = `-- name: GetUnlinkedUserByEmail :one
-SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users
 WHERE organization_id = $1
   AND lower(email) = lower($2)
   AND entra_object_id IS NULL
@@ -246,17 +290,104 @@ func (q *Queries) GetUnlinkedUserByEmail(ctx context.Context, arg GetUnlinkedUse
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
 
-const lockOrganization = `-- name: LockOrganization :exec
-SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+const getUserForPasswordLogin = `-- name: GetUserForPasswordLogin :one
+SELECT u.id, u.organization_id, u.email, u.name, u.timezone, u.role, u.entra_object_id, u.jira_account_id, u.active, u.created_at, u.updated_at, u.password_hash, u.failed_logins, u.locked_until FROM users u
+JOIN organizations o ON o.id = u.organization_id
+WHERE lower(u.email) = lower($1)
+ORDER BY o.created_at, u.created_at
+LIMIT 1
 `
 
-// Serializa o primeiro acesso de pessoas da mesma organização (quem é o primeiro admin).
-func (q *Queries) LockOrganization(ctx context.Context, organizationID string) error {
-	_, err := q.db.Exec(ctx, lockOrganization, organizationID)
+// Pessoa pelo e-mail para o login com senha (e-mail é único por organização;
+// o sistema tem uma organização só, então pega a mais antiga se houver mais).
+func (q *Queries) GetUserForPasswordLogin(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserForPasswordLogin, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Email,
+		&i.Name,
+		&i.Timezone,
+		&i.Role,
+		&i.EntraObjectID,
+		&i.JiraAccountID,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
+	)
+	return i, err
+}
+
+const lockOrganizations = `-- name: LockOrganizations :exec
+SELECT pg_advisory_xact_lock(7370646)
+`
+
+// Serializa o primeiro acesso (quem cria a organização e quem vira o primeiro admin).
+func (q *Queries) LockOrganizations(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockOrganizations)
+	return err
+}
+
+const recordFailedLogin = `-- name: RecordFailedLogin :one
+UPDATE users
+SET failed_logins = failed_logins + 1,
+    locked_until = CASE WHEN failed_logins + 1 >= $1::int
+                        THEN $2::timestamptz
+                        ELSE locked_until END
+WHERE id = $3
+RETURNING failed_logins, locked_until
+`
+
+type RecordFailedLoginParams struct {
+	MaxAttempts int32
+	LockedUntil time.Time
+	ID          uuid.UUID
+}
+
+type RecordFailedLoginRow struct {
+	FailedLogins int32
+	LockedUntil  *time.Time
+}
+
+// Conta uma senha errada e trava o login quando passa do limite.
+func (q *Queries) RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (RecordFailedLoginRow, error) {
+	row := q.db.QueryRow(ctx, recordFailedLogin, arg.MaxAttempts, arg.LockedUntil, arg.ID)
+	var i RecordFailedLoginRow
+	err := row.Scan(&i.FailedLogins, &i.LockedUntil)
+	return i, err
+}
+
+const recordSuccessfulLogin = `-- name: RecordSuccessfulLogin :exec
+UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1
+`
+
+func (q *Queries) RecordSuccessfulLogin(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, recordSuccessfulLogin, id)
+	return err
+}
+
+const setPasswordHash = `-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = $1 WHERE id = $2
+`
+
+type SetPasswordHashParams struct {
+	PasswordHash *string
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetPasswordHash(ctx context.Context, arg SetPasswordHashParams) error {
+	_, err := q.db.Exec(ctx, setPasswordHash, arg.PasswordHash, arg.ID)
 	return err
 }
 
@@ -302,7 +433,7 @@ SET entra_object_id = $1,
     name = $3,
     role = coalesce($4, role)
 WHERE id = $5
-RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at
+RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until
 `
 
 type UpdateUserFromLoginParams struct {
@@ -335,6 +466,9 @@ func (q *Queries) UpdateUserFromLogin(ctx context.Context, arg UpdateUserFromLog
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
