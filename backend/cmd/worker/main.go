@@ -1,8 +1,8 @@
-// Comando worker roda os jobs em segundo plano do Timetrack.
+// Comando worker roda os jobs em segundo plano do Timetrack, pela fila River.
 //
-// Por enquanto ele só mantém a conexão com o banco e registra um heartbeat.
-// A fila River e os jobs reais (timer esquecido, envio de worklogs, sincronização
-// do Outlook) chegam nos módulos M02, M09, M13 e M14.
+// Hoje só há o heartbeat periódico. Os jobs reais (timer esquecido, envio de
+// worklogs, sincronização do Outlook) chegam nos módulos M09, M13 e M14 e são
+// registrados em internal/queue.
 package main
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/buildinfo"
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
+	"github.com/alveshm/timetrack/backend/internal/queue"
 )
 
 func main() {
@@ -45,23 +46,27 @@ func run() error {
 	}
 	defer pool.Close()
 
-	logger.Info("worker no ar", "tick", cfg.WorkerTick, "version", buildinfo.Version, "commit", buildinfo.Commit)
-
-	ticker := time.NewTicker(cfg.WorkerTick)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			logger.Info("encerrando worker")
-			return nil
-		case <-ticker.C:
-			pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			if err := pool.Ping(pingCtx); err != nil {
-				logger.Warn("banco indisponível", "err", err)
-			} else {
-				logger.Debug("heartbeat")
-			}
-			cancel()
-		}
+	if err := database.RequireMigrated(ctx, pool, logger); err != nil {
+		return err
 	}
+
+	client, err := queue.NewWorkerClient(pool, queue.Config{
+		Logger:            logger,
+		HeartbeatInterval: cfg.WorkerTick,
+	})
+	if err != nil {
+		return err
+	}
+	if err := client.Start(ctx); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
+	}
+	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "version", buildinfo.Version, "commit", buildinfo.Commit)
+
+	<-ctx.Done()
+	logger.Info("encerrando worker")
+
+	// Espera os jobs em andamento terminarem, até o limite do shutdown.
+	stopCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	return client.Stop(stopCtx)
 }

@@ -45,6 +45,10 @@ func run() error {
 	}
 	defer pool.Close()
 
+	if err := database.RequireMigrated(ctx, pool, logger); err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           httpserver.New(logger, api.NewServer(pool, cfg.Env == "development")),

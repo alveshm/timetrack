@@ -9,8 +9,11 @@ Este repositório é um monorepo:
 | Pasta | O que é |
 | --- | --- |
 | `api/openapi.yaml` | Contrato da API. Fonte da verdade para o código gerado |
-| `backend/` | Módulo Go com os executáveis `cmd/api` e `cmd/worker` |
+| `backend/` | Módulo Go com os executáveis `cmd/api`, `cmd/worker` e `cmd/migrate` |
 | `backend/internal/api` | Código gerado pelo oapi-codegen e handlers |
+| `backend/internal/database/migrations` | Migrações SQL (goose) |
+| `backend/internal/db` | Queries SQL e o código Go gerado pelo sqlc |
+| `backend/internal/queue` | Fila de jobs (River) e os workers |
 | `apps/web` | Frontend React + Vite + TanStack Query |
 | `packages/api-client` | Cliente TypeScript tipado gerado do contrato |
 | `docker-compose.yml` | Ambiente local: Postgres 16, API, worker e web |
@@ -81,7 +84,8 @@ Rode `make help` para a lista completa. Os principais:
 | `make dev` | Sobe tudo na máquina. `Ctrl+C` para a API, o worker e o web |
 | `make dev-api`, `make dev-worker`, `make dev-web` | Sobe uma parte só na máquina |
 | `make db-up`, `make db-reset`, `make psql` | Gerencia o Postgres local |
-| `make generate` | Regera Go e TypeScript a partir de `api/openapi.yaml` |
+| `make migrate`, `make migrate-status`, `make migration` | Migrações do banco |
+| `make generate` | Regera Go (contrato e queries sqlc) e TypeScript |
 | `make lint`, `make test`, `make build` | Qualidade e build |
 | `make ci` | Roda o mesmo que o CI |
 
@@ -96,6 +100,56 @@ Rode `make help` para a lista completa. Os principais:
 
 O código gerado fica no Git. O CI falha se ele não bater com o contrato.
 
+## Banco de dados e fila
+
+O schema vive em migrações SQL no formato do [goose](https://pressly.github.io/goose/),
+em `backend/internal/database/migrations`, embutidas no binário. As tabelas da
+fila [River](https://riverqueue.com) são criadas pela própria biblioteca, numa
+trilha de versões separada. O `make up` roda o serviço `migrate` antes da API e
+do worker, e os dois recusam subir se faltar alguma migração.
+
+| Comando | O que faz |
+| --- | --- |
+| `make migration name=adiciona_x` | Cria `000NN_adiciona_x.sql` com as seções Up e Down |
+| `make migrate` | Aplica o que falta (num contêiner) |
+| `make migrate-down` | Desfaz a última migração do Timetrack |
+| `make migrate-status` | Mostra o que já foi aplicado |
+| `make dev-migrate` | Aplica as migrações com o Go da máquina |
+
+Para escrever uma query nova:
+
+1. Escreva o SQL em `backend/internal/db/queries/<tabela>.sql`, com o comentário
+   `-- name: NomeDaQuery :one|:many|:exec|:execrows`.
+2. Rode `make generate`. O [sqlc](https://docs.sqlc.dev) gera o método em
+   `backend/internal/db` e lê o schema direto das migrações. A primeira execução
+   compila o sqlc, que precisa de um compilador C (gcc ou clang).
+3. Use `db.New(pool).NomeDaQuery(ctx, ...)`.
+
+Regras que o banco garante sozinho: cada lançamento aponta para exatamente uma
+issue do Jira ou uma atividade interna; blocos da mesma pessoa não se sobrepõem
+(um timer aberto conta até ser parado); há no máximo um timer aberto por pessoa;
+exclusão é lógica (`deleted_at`). As chaves são UUID v7.
+
+Para enfileirar um job, defina os argumentos e o worker em `backend/internal/queue`
+e registre o worker em `registerWorkers`. A API enfileira com `queue.NewInsertClient`,
+de preferência na mesma transação que grava os dados (`InsertTx`).
+
+### Testes com banco
+
+Os testes de `internal/database`, `internal/db` e `internal/queue` usam um
+Postgres de verdade. Por padrão o pacote `internal/testdb` sobe um contêiner
+`postgres:16-alpine` com [Testcontainers](https://golang.testcontainers.org), e
+cada teste ganha um banco próprio já migrado. Para usar um Postgres que já está
+rodando, aponte `TEST_DATABASE_URL` para ele (o usuário precisa poder criar bancos):
+
+```bash
+make db-up
+TEST_DATABASE_URL=postgres://timetrack:timetrack@localhost:5432/postgres?sslmode=disable make test-go
+```
+
+Sem Docker e sem `TEST_DATABASE_URL`, esses testes são pulados na máquina e
+falham no CI.
+
 ## Configuração
 
 Tudo vem de variáveis de ambiente (veja `.env.example`):
@@ -107,7 +161,7 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `DATABASE_URL` | Postgres local | Conexão do banco |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SHUTDOWN_TIMEOUT` | `15s` | Espera para encerrar com segurança |
-| `WORKER_TICK` | `30s` | Intervalo do laço do worker |
+| `WORKER_TICK` | `30s` | Intervalo do job periódico de heartbeat do worker |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
@@ -115,6 +169,7 @@ de erro e a senha de desenvolvimento do banco é recusada.
 
 ## Próximos módulos
 
-O plano completo está dividido em módulos (M01 a M18). Este repositório nasceu
-com o M01 (fundação). Os próximos são o M02 (migrações, sqlc e fila River) e o
-M03 (imagens Docker, homologação e monitoração).
+O plano completo está dividido em módulos (M01 a M18). Já estão aqui o M01
+(fundação) e o M02 (migrações, sqlc e fila River). Com eles, os próximos são o
+M03 (imagens Docker, homologação e monitoração) e o M04 (login com Entra ID e
+sessões).

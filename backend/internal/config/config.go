@@ -22,7 +22,7 @@ type Config struct {
 	LogLevel slog.Level
 	// ShutdownTimeout é quanto tempo esperar requisições e jobs terminarem.
 	ShutdownTimeout time.Duration
-	// WorkerTick é o intervalo do laço do worker.
+	// WorkerTick é o intervalo do job periódico de heartbeat do worker.
 	WorkerTick time.Duration
 }
 

@@ -24,6 +24,7 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Lint
         run: make lint-go
+      # Os testes com banco sobem um Postgres 16 com Testcontainers (Docker do runner).
       - name: Testes
         run: make test-go
       - name: Build
@@ -58,6 +59,21 @@ jobs:
         run: curl -fsS http://localhost:5173/api/v1/health
       - name: Página do web
         run: curl -fsS http://localhost:5173/ | grep -q '<div id="root">'
+      - name: Migrações aplicadas
+        run: |
+          make migrate-status | tee status.txt
+          ! grep -q pendente status.txt
+      - name: Worker executando a fila
+        # O air compila o worker depois que o contêiner sobe; espera o primeiro heartbeat.
+        run: |
+          for i in $(seq 60); do
+            n=$(docker compose exec -T postgres psql -U timetrack -Atc \
+              "SELECT count(*) FROM river_job WHERE kind = 'heartbeat' AND state = 'completed'")
+            [ "$n" -gt 0 ] && exit 0
+            sleep 3
+          done
+          echo "O worker não completou nenhum heartbeat em 3 minutos."
+          exit 1
       - name: Logs e health checks
         if: failure()
         run: |
