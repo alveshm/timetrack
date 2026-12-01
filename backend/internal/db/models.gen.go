@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Activity struct {
@@ -30,6 +31,13 @@ type AuditLog struct {
 	Action         string
 	Diff           json.RawMessage
 	At             time.Time
+}
+
+type ClosedPeriod struct {
+	OrganizationID uuid.UUID
+	ClosedThrough  pgtype.Date
+	UpdatedBy      *uuid.UUID
+	UpdatedAt      time.Time
 }
 
 type IdempotencyKey struct {
@@ -148,6 +156,21 @@ type TimeEntry struct {
 	UpdatedAt       time.Time
 	DeletedAt       *time.Time
 	Version         int32
+}
+
+type Timesheet struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	WeekStart      pgtype.Date
+	Timezone       string
+	Status         string
+	SubmittedAt    time.Time
+	DecidedAt      *time.Time
+	DecidedBy      *uuid.UUID
+	Comment        string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type User struct {
