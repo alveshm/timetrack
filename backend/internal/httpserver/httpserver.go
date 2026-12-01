@@ -27,6 +27,12 @@ type Authenticator interface {
 	Middleware(next http.Handler) http.Handler
 }
 
+// Router registra rotas de navegação fora do contrato (por exemplo a conexão
+// com o Jira, M05). Elas passam pelo mesmo middleware de autenticação.
+type Router interface {
+	Routes(mux *http.ServeMux)
+}
+
 // New devolve o handler raiz: rotas do contrato em /api/v1, a especificação em
 // /api/v1/openapi.json, as rotas de login em /api/v1/auth e /healthz para a
 // sonda de liveness do contêiner. Tudo em /api/v1 que não é público passa pelo
@@ -35,7 +41,7 @@ type Authenticator interface {
 // Cada requisição vira um span OpenTelemetry com o nome da rota (por exemplo
 // "GET /api/v1/health") e entra na métrica http.server.request.duration. Sem
 // exportador configurado isso não custa nada (ver o pacote telemetry).
-func New(logger *slog.Logger, srv api.StrictServerInterface, authn Authenticator) http.Handler {
+func New(logger *slog.Logger, srv api.StrictServerInterface, authn Authenticator, routers ...Router) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -43,6 +49,9 @@ func New(logger *slog.Logger, srv api.StrictServerInterface, authn Authenticator
 	})
 	mux.HandleFunc("GET "+BasePath+"/openapi.json", serveSpec(logger))
 	authn.Routes(mux)
+	for _, r := range routers {
+		r.Routes(mux)
+	}
 
 	strict := api.NewStrictHandlerWithOptions(srv, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {

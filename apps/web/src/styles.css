@@ -269,4 +269,8 @@ tr.inactive td:not(.actions) {
 
 .admin-table input:not([type="checkbox"]) {
   width: 11rem;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

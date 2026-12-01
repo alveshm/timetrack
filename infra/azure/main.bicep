@@ -63,6 +63,20 @@ param entraClientId string
 @secure()
 param entraClientSecret string
 
+@description('Jira (M05): Client ID do app OAuth 2.0 no Atlassian Developer Console. Vazio desliga a integração. Ver docs/jira.md.')
+param jiraClientId string = ''
+
+@description('Jira: segredo do app OAuth 2.0 da Atlassian. Vem de um segredo do GitHub e fica no Key Vault.')
+@secure()
+param jiraClientSecret string = ''
+
+@description('Chave (base64, 32 bytes) que cifra os tokens das integrações no banco. Obrigatória com jiraClientId.')
+@secure()
+param tokenEncryptionKey string = ''
+
+@description('Jira: site fixo (https://empresa.atlassian.net) quando as contas enxergam mais de um. Opcional.')
+param jiraSiteUrl string = ''
+
 @description('Endereço público do sistema, se houver domínio próprio. Vazio usa o endereço do Container App web.')
 param publicUrl string = ''
 
@@ -222,6 +236,25 @@ resource entraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' 
   }
 }
 
+// Segredos do Jira só existem com a integração ligada.
+var jiraEnabled = !empty(jiraClientId)
+
+resource jiraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (jiraEnabled) {
+  parent: vault
+  name: 'jira-client-secret'
+  properties: {
+    value: jiraClientSecret
+  }
+}
+
+resource tokenEncryptionKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (jiraEnabled) {
+  parent: vault
+  name: 'token-encryption-key'
+  properties: {
+    value: tokenEncryptionKey
+  }
+}
+
 // ---------- Ambiente do Container Apps ----------
 
 resource containerEnv 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
@@ -265,7 +298,7 @@ var registries = [
   }
 ]
 
-var secrets = [
+var secrets = concat([
   {
     name: 'database-url'
     keyVaultUrl: databaseUrlSecret.properties.secretUri
@@ -276,13 +309,24 @@ var secrets = [
     keyVaultUrl: entraClientSecretSecret.properties.secretUri
     identity: appIdentity.id
   }
-]
+], jiraEnabled ? [
+  {
+    name: 'jira-client-secret'
+    keyVaultUrl: jiraClientSecretSecret!.properties.secretUri
+    identity: appIdentity.id
+  }
+  {
+    name: 'token-encryption-key'
+    keyVaultUrl: tokenEncryptionKeySecret!.properties.secretUri
+    identity: appIdentity.id
+  }
+] : [])
 
 // O web é público em https://<nome>.<domínio do ambiente>; o callback do login
 // fica em <publicUrl>/api/v1/auth/callback e precisa estar no registro de app.
 var effectivePublicUrl = empty(publicUrl) ? 'https://${webAppName}.${containerEnv.properties.defaultDomain}' : publicUrl
 
-var backendEnv = [
+var backendEnv = concat([
   { name: 'APP_ENV', value: environmentName }
   { name: 'LOG_LEVEL', value: 'info' }
   { name: 'DATABASE_URL', secretRef: 'database-url' }
@@ -295,7 +339,13 @@ var backendEnv = [
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-]
+], jiraEnabled ? [
+  // Jira (só a API usa). O callback é <publicUrl>/api/v1/integrations/jira/callback.
+  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
+  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
+  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
+  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
+] : [])
 
 var identity = {
   type: 'UserAssigned'

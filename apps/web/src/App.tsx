@@ -5,6 +5,7 @@ import { api as defaultApi } from "./api/client";
 import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
+import { JiraIntegration } from "./integrations/JiraIntegration";
 import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 
@@ -40,7 +41,12 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
   } else if (path.startsWith("/admin")) {
     content = <AdminPage api={api} me={session.data} />;
   } else {
-    content = <SystemStatus api={api} />;
+    content = (
+      <>
+        <JiraIntegration api={api} />
+        <SystemStatus api={api} />
+      </>
+    );
   }
 
   return (
