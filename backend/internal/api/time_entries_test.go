@@ -599,7 +599,7 @@ func TestApprovedEntriesAndRunningTimer(t *testing.T) {
 }
 
 // TestContractCoverage confere que cada resposta que o contrato declara para
-// /time-entries apareceu em algum teste acima (e passou pela validação do
+// /time-entries e /reports apareceu em algum teste (e passou pela validação do
 // contrato). Roda por último; com -run parcial, é pulado.
 func TestContractCoverage(t *testing.T) {
 	coverage.Lock()
@@ -615,14 +615,15 @@ func TestContractCoverage(t *testing.T) {
 	}
 	var missing []string
 	for path, item := range spec.Paths.Map() {
-		if !strings.HasPrefix(path, "/time-entries") {
+		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/reports") {
 			continue
 		}
 		for _, op := range item.Operations() {
 			for status := range op.Responses.Map() {
-				// 401 e 403 vêm do middleware, iguais em todas as rotas; um de cada basta.
+				// 401 e o 403 de CSRF vêm do middleware, iguais em todas as rotas;
+				// um de cada basta. O 403 dos relatórios é deles e é testado.
 				if (status == "401" && op.OperationID != "listTimeEntries") ||
-					(status == "403" && op.OperationID != "createTimeEntry") {
+					(status == "403" && strings.HasPrefix(path, "/time-entries") && op.OperationID != "createTimeEntry") {
 					continue
 				}
 				if !coverage.ops[op.OperationID+" "+status] {
@@ -641,6 +642,7 @@ var scenarios = []string{
 	"TestTimeEntryLifecycle", "TestTimeEntryValidation", "TestTimeEntriesDoNotOverlap",
 	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
 	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
+	"TestHoursReportTotals", "TestHoursReportScope", "TestHoursReportCSV", "TestHoursReportValidation",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.

@@ -11,6 +11,10 @@ export type Me = components["schemas"]["Me"];
 export type Role = components["schemas"]["Role"];
 export type JiraConnection = components["schemas"]["JiraConnection"];
 export type JiraConnectionStatus = components["schemas"]["JiraConnectionStatus"];
+export type HoursReport = components["schemas"]["HoursReport"];
+export type HoursReportRow = components["schemas"]["HoursReportRow"];
+export type ReportDimension = components["schemas"]["ReportDimension"];
+export type ReportScope = components["schemas"]["ReportScope"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";
