@@ -1,0 +1,52 @@
+# Servidor do frontend em produção. ${API_UPSTREAM} vem do ambiente
+# (por exemplo http://api:8080 no compose, ou o nome interno da API no Azure).
+
+# Arquivos com hash no nome (/assets) mudam a cada build e ficam em cache por
+# um ano; o index.html e as rotas da SPA nunca ficam. A API decide o próprio.
+map $uri $cache_control {
+    ~^/assets/ "public, max-age=31536000, immutable";
+    ~^/api/    "";
+    default    "no-cache";
+}
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    server_tokens off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Cache-Control $cache_control always;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    location = /nginx-health {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    location /api/ {
+        proxy_pass ${API_UPSTREAM};
+        proxy_http_version 1.1;
+        proxy_set_header Host $proxy_host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Respostas em streaming (SSE do timer, M09) não podem ficar presas no buffer.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
+    location /assets/ {
+        try_files $uri =404;
+    }
+
+    # SPA: qualquer outra rota devolve o index.html.
+    location / {
+        try_files $uri /index.html;
+    }
+}

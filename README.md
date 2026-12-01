@@ -17,7 +17,10 @@ Este repositório é um monorepo:
 | `apps/web` | Frontend React + Vite + TanStack Query |
 | `packages/api-client` | Cliente TypeScript tipado gerado do contrato |
 | `docker-compose.yml` | Ambiente local: Postgres 16, API, worker e web |
-| `backend/Dockerfile`, `apps/web/Dockerfile` | Imagens de desenvolvimento com hot reload |
+| `docker-compose.prod.yml` | Imagens de produção rodando juntas, para testar antes do deploy |
+| `backend/Dockerfile`, `apps/web/Dockerfile` | Imagens de desenvolvimento (`dev`) e de produção (`api`, `worker`, `prod`) |
+| `infra/azure` | Homologação no Azure em Bicep |
+| `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
 
 ## Começando com Docker (recomendado)
 
@@ -39,6 +42,7 @@ A primeira subida leva alguns minutos porque baixa os módulos Go e roda o
 | Comando | O que faz |
 | --- | --- |
 | `make up` | Sobe tudo e espera ficar saudável |
+| `make up-obs` | Igual, mais o Grafana com traces e métricas em http://localhost:3000 |
 | `make logs` | Acompanha os logs (`docker compose logs -f api` para um só) |
 | `make ps` | Mostra o estado dos contêineres |
 | `make down` | Para tudo e mantém os dados |
@@ -86,6 +90,7 @@ Rode `make help` para a lista completa. Os principais:
 | `make db-up`, `make db-reset`, `make psql` | Gerencia o Postgres local |
 | `make migrate`, `make migrate-status`, `make migration` | Migrações do banco |
 | `make generate` | Regera Go (contrato e queries sqlc) e TypeScript |
+| `make up-prod`, `make smoke-prod`, `make down-prod` | Imagens de produção na máquina |
 | `make lint`, `make test`, `make build` | Qualidade e build |
 | `make ci` | Roda o mesmo que o CI |
 
@@ -162,14 +167,23 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SHUTDOWN_TIMEOUT` | `15s` | Espera para encerrar com segurança |
 | `WORKER_TICK` | `30s` | Intervalo do job periódico de heartbeat do worker |
+| `HEALTH_ADDR` | vazio | Onde o worker responde `/healthz` (`:8081` na imagem) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
-de erro e a senha de desenvolvimento do banco é recusada.
+de erro e a senha de desenvolvimento do banco é recusada. Logs feitos durante
+uma requisição levam `trace_id` e `span_id`.
+
+## Deploy e monitoração
+
+Cada merge na `main` publica em homologação pelo workflow **Deploy homologação**,
+depois que o Azure for configurado uma vez. O passo a passo, os custos e onde
+ver logs, traces e alertas estão em [docs/deploy.md](docs/deploy.md).
 
 ## Próximos módulos
 
 O plano completo está dividido em módulos (M01 a M18). Já estão aqui o M01
-(fundação) e o M02 (migrações, sqlc e fila River). Com eles, os próximos são o
-M03 (imagens Docker, homologação e monitoração) e o M04 (login com Entra ID e
-sessões).
+(fundação), o M02 (migrações, sqlc e fila River) e o M03 (imagens,
+homologação e monitoração). O próximo no caminho crítico é o M04 (login com
+Entra ID e sessões).

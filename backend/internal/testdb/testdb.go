@@ -89,11 +89,18 @@ func start(t testing.TB) *serverState {
 	return server
 }
 
-func newServer() (*serverState, error) {
+func newServer() (s *serverState, err error) {
+	// O Testcontainers entra em pânico (em vez de devolver erro) quando não acha
+	// o Docker; vira erro aqui para o teste ser pulado ou falhar com uma mensagem clara.
+	defer func() {
+		if r := recover(); r != nil {
+			s, err = nil, fmt.Errorf("docker indisponível: %v", r)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	s := &serverState{template: "timetrack_tpl_" + randomSuffix()}
+	s = &serverState{template: "timetrack_tpl_" + randomSuffix()}
 	if u := os.Getenv("TEST_DATABASE_URL"); u != "" {
 		s.adminURL = u
 	} else {

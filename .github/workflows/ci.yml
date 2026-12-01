@@ -101,3 +101,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Conferir geração a partir de api/openapi.yaml
         run: make check-generated
+
+  images:
+    name: Imagens de produção
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar e subir api, worker e web
+        run: make up-prod
+      - name: Web, proxy de /api e versão
+        run: make smoke-prod
+      - name: Logs e health checks
+        if: failure()
+        run: |
+          docker compose -f docker-compose.prod.yml ps -a
+          docker compose -f docker-compose.prod.yml logs
+      - name: Derrubar
+        if: always()
+        run: make down-prod
+
+  infra:
+    name: Infra (Bicep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar e validar main.bicep
+        run: az bicep build --file infra/azure/main.bicep --stdout > /dev/null
+      - name: Lint do Bicep
+        run: az bicep lint --file infra/azure/main.bicep

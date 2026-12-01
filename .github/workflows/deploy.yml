@@ -1,0 +1,199 @@
+# Publica em homologação a cada merge na main.
+#
+# Fica desligado até o Azure ser configurado (veja docs/deploy.md): sem a
+# variável AZURE_CLIENT_ID no repositório, só o job "aviso" roda.
+#
+# Passos quando ligado:
+#   1. plataforma  garante registry, Key Vault, banco e ambiente (Bicep sem imageTag)
+#   2. imagens     compila api, worker e web e publica no registry com a tag = SHA
+#   3. deploy      aponta o job de migração para a imagem nova, roda `migrate up`
+#                  e espera; só então troca api, worker e web e confere
+#                  /api/v1/version (a API recusa subir com migração pendente)
+name: Deploy homologação
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Um deploy por vez e na ordem dos merges; nenhum é cancelado no meio.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # login no Azure por OIDC, sem senha guardada
+
+env:
+  RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+  BICEP_FILE: infra/azure/main.bicep
+  BICEP_PARAMS: infra/azure/staging.bicepparam
+
+jobs:
+  aviso:
+    name: Deploy desligado
+    if: vars.AZURE_CLIENT_ID == ''
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::notice::Deploy em homologação desligado: configure AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP e o segredo POSTGRES_ADMIN_PASSWORD (docs/deploy.md)."
+
+  plataforma:
+    name: Plataforma
+    if: vars.AZURE_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    environment: staging
+    outputs:
+      registry: ${{ steps.bicep.outputs.registry }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Registry, Key Vault, banco e ambiente
+        id: bicep
+        env:
+          IMAGE_TAG: ""
+          DEPLOY_STAGE: platform
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          registry=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "plataforma-${GITHUB_RUN_ID}" \
+            --template-file "$BICEP_FILE" \
+            --parameters "$BICEP_PARAMS" \
+            --query properties.outputs.registryName.value -o tsv)
+          echo "registry=$registry" >> "$GITHUB_OUTPUT"
+
+  imagens:
+    name: Imagem ${{ matrix.image }}
+    needs: plataforma
+    runs-on: ubuntu-latest
+    environment: staging
+    strategy:
+      matrix:
+        include:
+          - image: api
+            dockerfile: backend/Dockerfile
+            target: api
+          - image: worker
+            dockerfile: backend/Dockerfile
+            target: worker
+          - image: web
+            dockerfile: apps/web/Dockerfile
+            target: prod
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Login no registry
+        id: acr
+        env:
+          REGISTRY: ${{ needs.plataforma.outputs.registry }}
+        run: |
+          az acr login --name "$REGISTRY"
+          echo "server=$(az acr show --name "$REGISTRY" --query loginServer -o tsv)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: |
+            ${{ steps.acr.outputs.server }}/timetrack-${{ matrix.image }}:${{ github.sha }}
+            ${{ steps.acr.outputs.server }}/timetrack-${{ matrix.image }}:staging
+          build-args: |
+            VERSION=${{ github.sha }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: Deploy
+    needs: [plataforma, imagens]
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.bicep.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Job de migração com a imagem nova
+        id: job
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          DEPLOY_STAGE: migrate
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          job=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "migrate-${GITHUB_RUN_ID}" \
+            --template-file "$BICEP_FILE" \
+            --parameters "$BICEP_PARAMS" \
+            --query properties.outputs.migrateJobName.value -o tsv)
+          echo "name=$job" >> "$GITHUB_OUTPUT"
+      - name: Rodar as migrações
+        env:
+          JOB: ${{ steps.job.outputs.name }}
+        run: |
+          exec=$(az containerapp job start --resource-group "$RESOURCE_GROUP" --name "$JOB" --query name -o tsv)
+          echo "Execução $exec do job $JOB"
+          for i in $(seq 1 60); do
+            status=$(az containerapp job execution show --resource-group "$RESOURCE_GROUP" --name "$JOB" \
+              --job-execution-name "$exec" --query properties.status -o tsv)
+            case "$status" in
+              Succeeded) echo "Migrações aplicadas"; exit 0 ;;
+              Failed|Stopped|Degraded)
+                echo "::error::O job de migração terminou com $status. Os apps continuam na versão anterior; veja os logs do job $JOB no Log Analytics."
+                exit 1 ;;
+            esac
+            echo "Status: ${status:-iniciando} (tentativa $i)"
+            sleep 10
+          done
+          echo "::error::O job de migração não terminou em 10 minutos"
+          exit 1
+      - name: Apps com as imagens novas
+        id: bicep
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          DEPLOY_STAGE: apps
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          url=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "apps-${GITHUB_RUN_ID}" \
+            --template-file "$BICEP_FILE" \
+            --parameters "$BICEP_PARAMS" \
+            --query properties.outputs.webUrl.value -o tsv)
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - name: Conferir a versão publicada
+        env:
+          URL: ${{ steps.bicep.outputs.url }}
+        run: |
+          # A API pode estar escalada a zero; a primeira resposta demora.
+          for i in $(seq 1 30); do
+            got=$(curl -fsS --max-time 20 "$URL/api/v1/version" | jq -r .commit || true)
+            if [ "$got" = "$GITHUB_SHA" ]; then
+              echo "Homologação em $URL com o commit $got"
+              echo "Homologação publicada: $URL (commit \`${GITHUB_SHA::7}\`)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Ainda não: commit '$got' (tentativa $i)"
+            sleep 10
+          done
+          echo "::error::A homologação não respondeu com o commit $GITHUB_SHA"
+          exit 1
