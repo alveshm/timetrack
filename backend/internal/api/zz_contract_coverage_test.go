@@ -28,14 +28,16 @@ func TestContractCoverage(t *testing.T) {
 	}
 	var missing []string
 	for path, item := range spec.Paths.Map() {
-		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/timer") {
+		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/timer") &&
+			!strings.HasPrefix(path, "/reports") {
 			continue
 		}
 		for _, op := range item.Operations() {
 			for status := range op.Responses.Map() {
-				// 401 e 403 vêm do middleware, iguais em todas as rotas; um de cada basta.
+				// 401 e o 403 de CSRF vêm do middleware, iguais em todas as rotas;
+				// um de cada basta. O 403 dos relatórios é deles e é testado.
 				if (status == "401" && op.OperationID != "listTimeEntries") ||
-					(status == "403" && op.OperationID != "createTimeEntry") {
+					(status == "403" && !strings.HasPrefix(path, "/reports") && op.OperationID != "createTimeEntry") {
 					continue
 				}
 				if !coverage.ops[op.OperationID+" "+status] {
@@ -55,7 +57,8 @@ var scenarios = []string{
 	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
 	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
 	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
-	"TestTimerEventsReachEveryTab", "TestForgottenTimer", "TestJiraWorklogStatusAndRetry",
+	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
+	"TestHoursReportTotals", "TestHoursReportScope", "TestHoursReportCSV", "TestHoursReportValidation", "TestJiraWorklogStatusAndRetry",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.

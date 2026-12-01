@@ -23,6 +23,10 @@ export type TimerStatus = components["schemas"]["TimerStatus"];
 export type JiraWorklogSync = components["schemas"]["JiraWorklogSync"];
 export type JiraWorklogSummary = components["schemas"]["JiraWorklogSummary"];
 export type JiraWorklogFailure = components["schemas"]["JiraWorklogFailure"];
+export type HoursReport = components["schemas"]["HoursReport"];
+export type HoursReportRow = components["schemas"]["HoursReportRow"];
+export type ReportDimension = components["schemas"]["ReportDimension"];
+export type ReportScope = components["schemas"]["ReportScope"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";

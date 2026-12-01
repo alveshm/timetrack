@@ -37,6 +37,8 @@ tags:
     description: Atividades internas, para trabalho sem issue no Jira
   - name: admin
     description: Administração da organização (só papel admin)
+  - name: reports
+    description: Totais de horas por pessoa, projeto Jira, épico e issue
 security:
   - cookieAuth: []
 paths:
@@ -430,6 +432,81 @@ paths:
                 type: string
         "401":
           $ref: "#/components/responses/Unauthenticated"
+  /reports/hours:
+    get:
+      operationId: getHoursReport
+      tags: [reports]
+      summary: Total de horas agrupado por pessoa, projeto, épico ou issue
+      description: |
+        Soma os lançamentos fechados que tocam `[from, to)`, cortando nas
+        bordas: um bloco das 23:00 às 01:00 conta só a parte dentro do
+        intervalo. O timer rodando não entra. O intervalo vai até 366 dias.
+
+        Cada lançamento conta minutos inteiros (como `durationMin`), e a soma
+        das linhas é sempre `totalMinutes`.
+
+        Quem cada pessoa enxerga: `admin` vê a organização toda; os outros
+        veem as próprias horas e as dos membros das equipes em que são
+        gestores. `scope` diz qual dos casos valeu. Pedir em `userId` alguém
+        fora desse alcance dá 403 `forbidden`.
+
+        Lançamentos em atividades internas não têm projeto, épico nem issue:
+        quando `groupBy` tem `project`, `epic` ou `issue`, eles são agrupados
+        pela atividade (`activity`).
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportGroupBy"
+        - $ref: "#/components/parameters/ReportUserId"
+        - $ref: "#/components/parameters/ReportProjectKey"
+      responses:
+        "200":
+          description: Totais do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoursReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /reports/hours.csv:
+    get:
+      operationId: exportHoursReport
+      tags: [reports]
+      summary: O mesmo relatório em CSV
+      description: |
+        Mesmos parâmetros e regras de `GET /reports/hours`. O arquivo vem em
+        UTF-8 com BOM, separado por `;` e com vírgula decimal, para abrir
+        direto no Excel em português. Tem uma coluna por agrupamento (chave e
+        nome), depois `Horas` (com duas casas) e `Minutos`, e uma última linha
+        `Total`.
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportGroupBy"
+        - $ref: "#/components/parameters/ReportUserId"
+        - $ref: "#/components/parameters/ReportProjectKey"
+      responses:
+        "200":
+          description: Planilha CSV
+          headers:
+            Content-Disposition:
+              description: Nome sugerido do arquivo (`attachment; filename="horas-2026-12-01-a-2026-12-07.csv"`)
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /integrations/jira:
     get:
       operationId: getJiraConnection
@@ -892,6 +969,61 @@ components:
       description: ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração.
       schema:
         type: string
+    ReportFrom:
+      name: from
+      in: query
+      required: true
+      description: Início do intervalo (incluído)
+      schema:
+        type: string
+        format: date-time
+      example: "2026-11-01T03:00:00Z"
+    ReportTo:
+      name: to
+      in: query
+      required: true
+      description: Fim do intervalo (excluído)
+      schema:
+        type: string
+        format: date-time
+      example: "2026-12-01T03:00:00Z"
+    ReportGroupBy:
+      name: groupBy
+      in: query
+      required: false
+      description: |
+        Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+        parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+        agrupa por projeto.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        maxItems: 4
+        items:
+          $ref: "#/components/schemas/ReportDimension"
+    ReportUserId:
+      name: userId
+      in: query
+      required: false
+      description: Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 200
+        items:
+          type: string
+          format: uuid
+    ReportProjectKey:
+      name: projectKey
+      in: query
+      required: false
+      description: Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora).
+      schema:
+        type: string
+        example: PROJ
   headers:
     ETag:
       description: Versão do lançamento, para mandar de volta em `If-Match`.
@@ -1314,6 +1446,107 @@ components:
         index:
           type: integer
           description: Posição (a partir de 0) do item que falhou, quando o erro é de um item.
+    ReportDimension:
+      type: string
+      enum: [user, project, epic, issue]
+    ReportScope:
+      type: string
+      enum: [self, teams, organization]
+      description: |
+        `self`: só a própria pessoa. `teams`: ela e os membros das equipes em
+        que é gestora. `organization`: todo mundo (admin).
+    HoursReport:
+      type: object
+      required: [from, to, groupBy, scope, totalMinutes, entryCount, rows]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groupBy:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportDimension"
+        scope:
+          $ref: "#/components/schemas/ReportScope"
+        totalMinutes:
+          type: integer
+        entryCount:
+          type: integer
+          description: Lançamentos somados
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoursReportRow"
+    HoursReportRow:
+      type: object
+      required: [minutes, entryCount]
+      description: |
+        Uma combinação dos agrupamentos pedidos. Só vêm os campos dos
+        agrupamentos em `groupBy` (`epic` sempre vem, `null` quando não se
+        aplica); lançamentos em atividade interna trazem `activity` no lugar
+        de `project`, `epic` e `issue`.
+      properties:
+        user:
+          $ref: "#/components/schemas/ReportUser"
+        project:
+          $ref: "#/components/schemas/ReportProject"
+        epic:
+          $ref: "#/components/schemas/ReportEpic"
+        issue:
+          $ref: "#/components/schemas/ReportIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        minutes:
+          type: integer
+        entryCount:
+          type: integer
+    ReportUser:
+      type: object
+      required: [id, name, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+    ReportProject:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          example: PROJ
+        name:
+          type: string
+    ReportEpic:
+      type: object
+      required: [key, summary]
+      nullable: true
+      description: |
+        Épico da issue: ela mesma, se for um épico; senão o pai, ou o avô
+        quando a issue é uma subtarefa (pela cópia local do Jira). `null`
+        quando a issue não tem épico ou a linha não é agrupada por épico.
+        `summary` fica vazio se o épico ainda não está na cópia local.
+      properties:
+        key:
+          type: string
+          example: PROJ-10
+        summary:
+          type: string
+    ReportIssue:
+      type: object
+      required: [key, summary]
+      properties:
+        key:
+          type: string
+          example: PROJ-123
+        summary:
+          type: string
     TimeEntry:
       type: object
       required: [id, startedAt, endedAt, durationMin, description, source, status, version, createdAt, updatedAt]
