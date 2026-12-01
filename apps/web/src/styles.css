@@ -109,3 +109,9 @@ body {
 .login-error {
   color: var(--error);
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

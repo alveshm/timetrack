@@ -151,6 +151,59 @@ export interface paths {
         patch: operations["updateTimeEntry"];
         trace?: never;
     };
+    "/integrations/jira": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado da conexão da pessoa com o Jira
+         * @description Não chama o Jira: devolve o que está gravado. Para conectar, o
+         *     navegador abre `connectUrl` (`GET /api/v1/integrations/jira/connect`),
+         *     que leva à tela de consentimento da Atlassian e volta para o sistema
+         *     com `?jira=connected` ou `?jira_error=<código>`.
+         *
+         */
+        get: operations["getJiraConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Desconecta o Jira da pessoa
+         * @description Apaga os tokens guardados. Não falha se a pessoa não estava conectada.
+         *     A autorização continua listada no perfil da Atlassian até a pessoa
+         *     removê-la lá (a Atlassian não oferece revogação pela API).
+         *
+         */
+        delete: operations["deleteJiraConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/jira/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Testa a conexão chamando o Jira
+         * @description Renova o token se preciso e lê a conta da pessoa no Jira. Se a
+         *     Atlassian recusar o acesso, a conexão passa a `needs_reauth`.
+         *
+         */
+        post: operations["verifyJiraConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -169,6 +222,39 @@ export interface components {
         };
         /** @enum {string} */
         Role: "member" | "manager" | "admin";
+        JiraConnection: {
+            status: components["schemas"]["JiraConnectionStatus"];
+            /**
+             * @description Endereço que o navegador abre para conectar (ou reconectar).
+             * @example /api/v1/integrations/jira/connect
+             */
+            connectUrl: string;
+            site?: components["schemas"]["JiraSite"];
+            account?: components["schemas"]["JiraAccount"];
+            /** Format: date-time */
+            connectedAt?: string;
+            /** @description Motivo de `needs_reauth`. */
+            lastError?: string;
+        };
+        /**
+         * @description `not_configured`: o sistema não tem app da Atlassian configurado.
+         *     `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+         *     `needs_reauth`: a Atlassian recusou o acesso e é preciso conectar de novo.
+         *
+         * @enum {string}
+         */
+        JiraConnectionStatus: "not_configured" | "not_connected" | "connected" | "needs_reauth";
+        JiraSite: {
+            /** @description cloudId do site. */
+            id: string;
+            /** @example https://empresa.atlassian.net */
+            url: string;
+            name: string;
+        };
+        JiraAccount: {
+            accountId: string;
+            displayName: string;
+        };
         OrganizationRef: {
             /** Format: uuid */
             id: string;
@@ -663,6 +749,85 @@ export interface operations {
             412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["Unprocessable"];
             428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    getJiraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado da conexão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    deleteJiraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desconectado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    verifyJiraConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado da conexão depois do teste */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description A pessoa não tem o Jira conectado */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description O Jira não respondeu ou respondeu com erro */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }
