@@ -8,6 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/alveshm/timetrack/backend/internal/buildinfo"
+	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
 
 // Config reúne o que a API e o worker precisam para subir.
@@ -24,6 +27,9 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	// WorkerTick é o intervalo do laço do worker.
 	WorkerTick time.Duration
+	// HealthAddr é onde o worker responde /healthz para a sonda do contêiner.
+	// Vazio desliga.
+	HealthAddr string
 }
 
 // Load lê a configuração do ambiente e aplica os valores padrão de desenvolvimento.
@@ -43,6 +49,7 @@ func load(getenv func(string) string) (Config, error) {
 		Env:         get("APP_ENV", "development"),
 		HTTPAddr:    get("HTTP_ADDR", ":8080"),
 		DatabaseURL: get("DATABASE_URL", "postgres://timetrack:timetrack@localhost:5432/timetrack?sslmode=disable"),
+		HealthAddr:  get("HEALTH_ADDR", ""),
 	}
 
 	var err error
@@ -80,7 +87,8 @@ func parseDuration(key, s string) (time.Duration, error) {
 	return d, nil
 }
 
-// NewLogger cria o logger JSON padrão dos executáveis.
+// NewLogger cria o logger padrão dos executáveis: texto em desenvolvimento e
+// JSON nos outros ambientes, com trace_id e span_id quando há um span ativo.
 func (c Config) NewLogger(service string) *slog.Logger {
 	var h slog.Handler
 	opts := &slog.HandlerOptions{Level: c.LogLevel}
@@ -89,5 +97,15 @@ func (c Config) NewLogger(service string) *slog.Logger {
 	} else {
 		h = slog.NewJSONHandler(os.Stdout, opts)
 	}
-	return slog.New(h).With("service", service, "env", c.Env)
+	return slog.New(telemetry.LogHandler(h)).With("service", service, "env", c.Env)
+}
+
+// Telemetry devolve a identificação do serviço para o OpenTelemetry.
+func (c Config) Telemetry(service string) telemetry.Options {
+	return telemetry.Options{
+		Service: "timetrack-" + service,
+		Version: buildinfo.Version,
+		Commit:  buildinfo.Commit,
+		Env:     c.Env,
+	}
 }

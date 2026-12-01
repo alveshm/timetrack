@@ -2,6 +2,9 @@
 #
 #   make up     sobe Postgres, API, worker e web em contêineres, com hot reload
 #   make db-up  sobe só o Postgres (para rodar API e web direto na máquina com `make dev`)
+#   make up-obs igual ao `make up`, mais o Grafana LGTM recebendo traces e métricas
+#
+# As imagens de produção são testadas com docker-compose.prod.yml (`make up-prod`).
 name: timetrack
 
 x-go-service: &go-service
@@ -18,6 +21,8 @@ x-go-service: &go-service
     LOG_LEVEL: ${LOG_LEVEL:-debug}
     DATABASE_URL: postgres://timetrack:timetrack@postgres:5432/timetrack?sslmode=disable
     WORKER_TICK: ${WORKER_TICK:-30s}
+    # Vazio não exporta nada. O `make up-obs` aponta para o otel-lgtm abaixo.
+    OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
   depends_on:
     postgres:
       condition: service_healthy
@@ -86,7 +91,18 @@ services:
       # A primeira subida roda o pnpm install.
       start_period: 180s
 
+  # Grafana com Tempo (traces), Prometheus (métricas) e Loki num contêiner só.
+  # Sobe só com o perfil "observability": make up-obs. Grafana em :3000.
+  otel-lgtm:
+    image: grafana/otel-lgtm:0.11.10
+    profiles: [observability]
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    volumes:
+      - otel-lgtm-data:/data
+
 volumes:
+  otel-lgtm-data:
   postgres-data:
   go-mod:
   go-build:

@@ -17,6 +17,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
 	"github.com/alveshm/timetrack/backend/internal/httpserver"
+	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
 
 func main() {
@@ -36,6 +37,12 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	stopTelemetry, err := telemetry.Start(ctx, logger, cfg.Telemetry("api"))
+	if err != nil {
+		return err
+	}
+	defer stopTelemetry()
 
 	openCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	pool, err := database.Open(openCtx, cfg.DatabaseURL)
