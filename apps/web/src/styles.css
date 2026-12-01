@@ -100,14 +100,78 @@ body {
   cursor: pointer;
 }
 
+.login {
+  max-width: 420px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.login-form input {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 400;
+}
+
+.hint {
+  margin-top: -10px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
 .login .button {
-  margin-top: 8px;
+  text-align: center;
   background: var(--fg);
   color: var(--bg);
 }
 
+.login .button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.login .button-secondary {
+  display: block;
+  background: var(--card);
+  color: var(--fg);
+}
+
+.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.divider {
+  margin: 16px 0 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
 .login-error {
   color: var(--error);
+}
+
+.login-form .login-error {
+  margin: 0;
 }
 
 /* Navegação e administração (M07) */
@@ -269,6 +333,8 @@ tr.inactive td:not(.actions) {
 
 .admin-table input:not([type="checkbox"]) {
   width: 11rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -14,7 +14,7 @@ import (
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (organization_id, email, name, timezone, role, entra_object_id)
 VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at
+RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until
 `
 
 type CreateUserParams struct {
@@ -48,12 +48,15 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users WHERE id = $1
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -71,12 +74,15 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
 
 const getUserByEntraObjectID = `-- name: GetUserByEntraObjectID :one
-SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users WHERE entra_object_id = $1
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users WHERE entra_object_id = $1
 `
 
 func (q *Queries) GetUserByEntraObjectID(ctx context.Context, entraObjectID *string) (User, error) {
@@ -94,12 +100,15 @@ func (q *Queries) GetUserByEntraObjectID(ctx context.Context, entraObjectID *str
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
 
 const getUserInOrganization = `-- name: GetUserInOrganization :one
-SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users
 WHERE organization_id = $1 AND id = $2
 `
 
@@ -123,6 +132,9 @@ func (q *Queries) GetUserInOrganization(ctx context.Context, arg GetUserInOrgani
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }
@@ -162,7 +174,7 @@ func (q *Queries) GetUserWithOrganization(ctx context.Context, id uuid.UUID) (Ge
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users
 WHERE organization_id = $1
 ORDER BY name, id
 `
@@ -188,6 +200,9 @@ func (q *Queries) ListUsers(ctx context.Context, organizationID uuid.UUID) ([]Us
 			&i.Active,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PasswordHash,
+			&i.FailedLogins,
+			&i.LockedUntil,
 		); err != nil {
 			return nil, err
 		}
@@ -206,7 +221,7 @@ SET name = coalesce($1, name),
     timezone = coalesce($3, timezone),
     active = coalesce($4, active)
 WHERE organization_id = $5 AND id = $6
-RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at
+RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until
 `
 
 type UpdateUserByAdminParams struct {
@@ -241,6 +256,9 @@ func (q *Queries) UpdateUserByAdmin(ctx context.Context, arg UpdateUserByAdminPa
 		&i.Active,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
 	)
 	return i, err
 }

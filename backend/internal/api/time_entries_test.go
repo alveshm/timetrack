@@ -50,7 +50,8 @@ func newApp(t *testing.T) *app {
 	pool := testdb.New(t)
 	logger := testdb.Logger()
 	cfg := config.Auth{
-		Mode:                    config.AuthModeDev,
+		PasswordLogin:           true,
+		SignupEnabled:           true,
 		PublicURL:               "http://horas.test",
 		SessionIdleTimeout:      time.Hour,
 		SessionMaxAge:           24 * time.Hour,
@@ -87,12 +88,7 @@ func (a *app) login(email string) *person {
 		Jar:           jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-	form := url.Values{"email": {email}, "name": {email}, "return_to": {"/"}}
-	res, err := p.client.PostForm(a.srv.URL+"/api/v1/auth/dev-login", form)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	res.Body.Close()
+	signInForTest(a.t, p.client, a.srv.URL, email)
 	r := p.do(http.MethodGet, "/me", nil, nil)
 	r.want(http.StatusOK)
 	r.decode(&p.me)
