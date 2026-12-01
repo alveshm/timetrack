@@ -147,6 +147,8 @@ aprovação ou restringir à `main` ali). Depois:
 | Variables (recomendado) | `SIGNUP_ALLOWED_DOMAINS` | Domínio da empresa (`empresa.com.br`): só e-mails dele criam conta. Vazio aceita qualquer um |
 | Variables (opcional) | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | Liga o login com a conta Microsoft ([login.md](login.md#registrar-o-app-no-entra-id)) |
 | Environments > staging > Secrets (opcional) | `ENTRA_CLIENT_SECRET` | Segredo do registro de app; vai para o Key Vault como `entra-client-secret` |
+| Variables (opcional) | `JIRA_CLIENT_ID`, `JIRA_SITE_URL` | App OAuth da Atlassian ([jira.md](jira.md#homologação)). Vazio deixa o Jira desligado |
+| Environments > staging > Secrets (com o Jira) | `JIRA_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | Vão para o Key Vault como `jira-client-secret` e `token-encryption-key` |
 | Variables (opcional) | `PUBLIC_URL` | Endereço público, se houver domínio próprio. Vazio usa o do Container App web |
 
 O login com e-mail e senha funciona sem nada disso. A primeira conta criada em

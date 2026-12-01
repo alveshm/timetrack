@@ -19,6 +19,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/database"
 	"github.com/alveshm/timetrack/backend/internal/db"
 	"github.com/alveshm/timetrack/backend/internal/httpserver"
+	"github.com/alveshm/timetrack/backend/internal/jira"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
 
@@ -35,6 +36,10 @@ func run() error {
 		return err
 	}
 	authCfg, err := config.LoadAuth(cfg.Env)
+	if err != nil {
+		return err
+	}
+	jiraCfg, err := config.LoadJira(authCfg.PublicURL)
 	if err != nil {
 		return err
 	}
@@ -62,17 +67,23 @@ func run() error {
 		return err
 	}
 
+	jiraSvc, err := jira.NewService(jiraCfg, pool, logger)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpserver.New(logger,
-			api.NewServer(pool, db.New(pool), cfg.Env == "development"),
-			auth.New(authCfg, pool, logger)),
+			api.NewServer(pool, db.New(pool), cfg.Env == "development").WithJira(jiraSvc),
+			auth.New(authCfg, pool, logger),
+			jiraSvc),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("api no ar", "addr", cfg.HTTPAddr, "password_login", authCfg.PasswordLogin, "signup", authCfg.SignupEnabled, "microsoft_login", authCfg.MicrosoftLogin(), "version", buildinfo.Version, "commit", buildinfo.Commit)
+		logger.Info("api no ar", "addr", cfg.HTTPAddr, "password_login", authCfg.PasswordLogin, "signup", authCfg.SignupEnabled, "microsoft_login", authCfg.MicrosoftLogin(), "jira", jiraCfg.Enabled, "version", buildinfo.Version, "commit", buildinfo.Commit)
 		errCh <- srv.ListenAndServe()
 	}()
 

@@ -67,6 +67,20 @@ param entraClientSecret string = ''
 @description('Cadastro com senha: só aceita e-mails destes domínios, separados por vírgula. Vazio aceita qualquer um.')
 param signupAllowedDomains string = ''
 
+@description('Jira (M05): Client ID do app OAuth 2.0 no Atlassian Developer Console. Vazio desliga a integração. Ver docs/jira.md.')
+param jiraClientId string = ''
+
+@description('Jira: segredo do app OAuth 2.0 da Atlassian. Vem de um segredo do GitHub e fica no Key Vault.')
+@secure()
+param jiraClientSecret string = ''
+
+@description('Chave (base64, 32 bytes) que cifra os tokens das integrações no banco. Obrigatória com jiraClientId.')
+@secure()
+param tokenEncryptionKey string = ''
+
+@description('Jira: site fixo (https://empresa.atlassian.net) quando as contas enxergam mais de um. Opcional.')
+param jiraSiteUrl string = ''
+
 @description('Endereço público do sistema, se houver domínio próprio. Vazio usa o endereço do Container App web.')
 param publicUrl string = ''
 
@@ -228,6 +242,25 @@ resource entraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' 
   }
 }
 
+// Segredos do Jira só existem com a integração ligada.
+var jiraEnabled = !empty(jiraClientId)
+
+resource jiraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (jiraEnabled) {
+  parent: vault
+  name: 'jira-client-secret'
+  properties: {
+    value: jiraClientSecret
+  }
+}
+
+resource tokenEncryptionKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (jiraEnabled) {
+  parent: vault
+  name: 'token-encryption-key'
+  properties: {
+    value: tokenEncryptionKey
+  }
+}
+
 // ---------- Ambiente do Container Apps ----------
 
 resource containerEnv 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
@@ -280,7 +313,18 @@ var secrets = concat([
 ], microsoftLogin ? [
   {
     name: 'entra-client-secret'
-    keyVaultUrl: '${vault.properties.vaultUri}secrets/entra-client-secret'
+    keyVaultUrl: entraClientSecretSecret!.properties.secretUri
+    identity: appIdentity.id
+  }
+] : [], jiraEnabled ? [
+  {
+    name: 'jira-client-secret'
+    keyVaultUrl: jiraClientSecretSecret!.properties.secretUri
+    identity: appIdentity.id
+  }
+  {
+    name: 'token-encryption-key'
+    keyVaultUrl: tokenEncryptionKeySecret!.properties.secretUri
     identity: appIdentity.id
   }
 ] : [])
@@ -299,15 +343,21 @@ var backendEnv = [
   { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
 ]
 
-// Login (só a API usa; worker e migrate ignoram). E-mail e senha sempre; a
-// conta Microsoft só com o registro de app configurado.
-var authEnv = concat([
+// Variáveis só da API (worker e migrate não usam). Login: e-mail e senha
+// sempre; a conta Microsoft só com o registro de app configurado. Jira só com
+// a integração ligada; o callback é <publicUrl>/api/v1/integrations/jira/callback.
+var apiEnv = concat([
   { name: 'PUBLIC_URL', value: effectivePublicUrl }
   { name: 'SIGNUP_ALLOWED_DOMAINS', value: signupAllowedDomains }
 ], microsoftLogin ? [
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
+] : [], jiraEnabled ? [
+  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
+  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
+  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
+  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
 ] : [])
 
 var identity = {
@@ -387,7 +437,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: concat(backendEnv, authEnv)
+          env: concat(backendEnv, apiEnv)
           probes: [
             {
               type: 'Liveness'

@@ -30,6 +30,8 @@ type Server struct {
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
+	// jira é a integração com o Jira (M05). Nil responde not_configured.
+	jira JiraIntegration
 }
 
 var _ StrictServerInterface = (*Server)(nil)

@@ -173,3 +173,9 @@ body {
 .login-form .login-error {
   margin: 0;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

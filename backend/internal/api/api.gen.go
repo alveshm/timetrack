@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	strictnethttp "github.com/oapi-codegen/runtime/strictmiddleware/nethttp"
@@ -30,6 +31,14 @@ const (
 const (
 	Degraded HealthStatus = "degraded"
 	Ok       HealthStatus = "ok"
+)
+
+// Defines values for JiraConnectionStatus.
+const (
+	Connected     JiraConnectionStatus = "connected"
+	NeedsReauth   JiraConnectionStatus = "needs_reauth"
+	NotConfigured JiraConnectionStatus = "not_configured"
+	NotConnected  JiraConnectionStatus = "not_connected"
 )
 
 // Defines values for Role.
@@ -64,6 +73,43 @@ type Health struct {
 
 // HealthStatus defines model for HealthStatus.
 type HealthStatus string
+
+// JiraAccount defines model for JiraAccount.
+type JiraAccount struct {
+	AccountId   string `json:"accountId"`
+	DisplayName string `json:"displayName"`
+}
+
+// JiraConnection defines model for JiraConnection.
+type JiraConnection struct {
+	Account *JiraAccount `json:"account,omitempty"`
+
+	// ConnectUrl Endereço que o navegador abre para conectar (ou reconectar).
+	ConnectUrl  string     `json:"connectUrl"`
+	ConnectedAt *time.Time `json:"connectedAt,omitempty"`
+
+	// LastError Motivo de `needs_reauth`.
+	LastError *string   `json:"lastError,omitempty"`
+	Site      *JiraSite `json:"site,omitempty"`
+
+	// Status `not_configured`: o sistema não tem app da Atlassian configurado.
+	// `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+	// `needs_reauth`: a Atlassian recusou o acesso e é preciso conectar de novo.
+	Status JiraConnectionStatus `json:"status"`
+}
+
+// JiraConnectionStatus `not_configured`: o sistema não tem app da Atlassian configurado.
+// `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+// `needs_reauth`: a Atlassian recusou o acesso e é preciso conectar de novo.
+type JiraConnectionStatus string
+
+// JiraSite defines model for JiraSite.
+type JiraSite struct {
+	// Id cloudId do site.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+	Url  string `json:"url"`
+}
 
 // Me defines model for Me.
 type Me struct {
@@ -100,6 +146,15 @@ type ServerInterface interface {
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// Desconecta o Jira da pessoa
+	// (DELETE /integrations/jira)
+	DeleteJiraConnection(w http.ResponseWriter, r *http.Request)
+	// Estado da conexão da pessoa com o Jira
+	// (GET /integrations/jira)
+	GetJiraConnection(w http.ResponseWriter, r *http.Request)
+	// Testa a conexão chamando o Jira
+	// (POST /integrations/jira/verify)
+	VerifyJiraConnection(w http.ResponseWriter, r *http.Request)
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -122,6 +177,66 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteJiraConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteJiraConnection(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteJiraConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetJiraConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetJiraConnection(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetJiraConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// VerifyJiraConnection operation middleware
+func (siw *ServerInterfaceWrapper) VerifyJiraConnection(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.VerifyJiraConnection(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -286,6 +401,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
+	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/jira", wrapper.DeleteJiraConnection)
+	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira", wrapper.GetJiraConnection)
+	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
 
@@ -315,6 +433,98 @@ type GetHealth503JSONResponse Health
 func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteJiraConnectionRequestObject struct {
+}
+
+type DeleteJiraConnectionResponseObject interface {
+	VisitDeleteJiraConnectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteJiraConnection204Response struct {
+}
+
+func (response DeleteJiraConnection204Response) VisitDeleteJiraConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteJiraConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteJiraConnection401JSONResponse) VisitDeleteJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetJiraConnectionRequestObject struct {
+}
+
+type GetJiraConnectionResponseObject interface {
+	VisitGetJiraConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetJiraConnection200JSONResponse JiraConnection
+
+func (response GetJiraConnection200JSONResponse) VisitGetJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetJiraConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetJiraConnection401JSONResponse) VisitGetJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyJiraConnectionRequestObject struct {
+}
+
+type VerifyJiraConnectionResponseObject interface {
+	VisitVerifyJiraConnectionResponse(w http.ResponseWriter) error
+}
+
+type VerifyJiraConnection200JSONResponse JiraConnection
+
+func (response VerifyJiraConnection200JSONResponse) VisitVerifyJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyJiraConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response VerifyJiraConnection401JSONResponse) VisitVerifyJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyJiraConnection409JSONResponse Error
+
+func (response VerifyJiraConnection409JSONResponse) VisitVerifyJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type VerifyJiraConnection502JSONResponse Error
+
+func (response VerifyJiraConnection502JSONResponse) VisitVerifyJiraConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -365,6 +575,15 @@ type StrictServerInterface interface {
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// Desconecta o Jira da pessoa
+	// (DELETE /integrations/jira)
+	DeleteJiraConnection(ctx context.Context, request DeleteJiraConnectionRequestObject) (DeleteJiraConnectionResponseObject, error)
+	// Estado da conexão da pessoa com o Jira
+	// (GET /integrations/jira)
+	GetJiraConnection(ctx context.Context, request GetJiraConnectionRequestObject) (GetJiraConnectionResponseObject, error)
+	// Testa a conexão chamando o Jira
+	// (POST /integrations/jira/verify)
+	VerifyJiraConnection(ctx context.Context, request VerifyJiraConnectionRequestObject) (VerifyJiraConnectionResponseObject, error)
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -426,6 +645,78 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// DeleteJiraConnection operation middleware
+func (sh *strictHandler) DeleteJiraConnection(w http.ResponseWriter, r *http.Request) {
+	var request DeleteJiraConnectionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteJiraConnection(ctx, request.(DeleteJiraConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteJiraConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteJiraConnectionResponseObject); ok {
+		if err := validResponse.VisitDeleteJiraConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetJiraConnection operation middleware
+func (sh *strictHandler) GetJiraConnection(w http.ResponseWriter, r *http.Request) {
+	var request GetJiraConnectionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetJiraConnection(ctx, request.(GetJiraConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetJiraConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetJiraConnectionResponseObject); ok {
+		if err := validResponse.VisitGetJiraConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// VerifyJiraConnection operation middleware
+func (sh *strictHandler) VerifyJiraConnection(w http.ResponseWriter, r *http.Request) {
+	var request VerifyJiraConnectionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyJiraConnection(ctx, request.(VerifyJiraConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyJiraConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(VerifyJiraConnectionResponseObject); ok {
+		if err := validResponse.VisitVerifyJiraConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -477,33 +768,47 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
+	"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",
+	"cyetbt/c/icAAP//jvNT5EgdAAA=",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file
