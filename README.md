@@ -23,6 +23,7 @@ Este repositório é um monorepo:
 | `backend/internal/auth` | Login (Entra ID ou formulário de dev), sessões e proteção das rotas |
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
 | `docs/login.md` | Login, sessões, CSRF e como registrar o app no Entra ID |
+| `docs/admin.md` | Administração: atividades internas, pessoas e equipes |
 | `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 | `docs/timer.md` | Timer de play e pause: rotas, eventos em tempo real e timer esquecido |

@@ -30,6 +30,10 @@ tags:
     description: Timer de play e pause (cada trecho vira um lançamento)
   - name: integrations
     description: Conexões da pessoa com sistemas externos (Jira)
+  - name: activities
+    description: Atividades internas, para trabalho sem issue no Jira
+  - name: admin
+    description: Administração da organização (só papel admin)
 security:
   - cookieAuth: []
 paths:
@@ -456,6 +460,275 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /activities:
+    get:
+      operationId: listActivities
+      tags: [activities]
+      summary: Atividades internas da organização
+      description: |
+        Qualquer pessoa vê as atividades ativas, para lançar horas nelas. Um
+        admin pode pedir também as desativadas com `includeInactive=true`.
+      parameters:
+        - name: includeInactive
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Atividades em ordem de nome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ActivityList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createActivity
+      tags: [activities, admin]
+      summary: Cadastra uma atividade interna (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityCreate"
+      responses:
+        "201":
+          description: Atividade criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Activity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /activities/{activityId}:
+    parameters:
+      - $ref: "#/components/parameters/ActivityId"
+    patch:
+      operationId: updateActivity
+      tags: [activities, admin]
+      summary: Altera, desativa ou reativa uma atividade (admin)
+      description: |
+        Atividades não são apagadas, porque lançamentos antigos apontam para
+        elas: desative com `active: false` e ela some da escolha de quem lança.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ActivityUpdate"
+      responses:
+        "200":
+          description: Atividade alterada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Activity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /users:
+    get:
+      operationId: listUsers
+      tags: [admin]
+      summary: Pessoas da organização (admin)
+      responses:
+        "200":
+          description: Pessoas em ordem de nome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    patch:
+      operationId: updateUser
+      tags: [admin]
+      summary: Altera papel, fuso, nome ou situação de uma pessoa (admin)
+      description: |
+        Desativar (`active: false`) encerra as sessões da pessoa e impede novos
+        logins. Um admin não pode tirar o próprio papel de admin nem se
+        desativar (409), para a organização não ficar sem admin.
+
+        Quando o registro de app no Entra ID usa App Roles, o papel que vem no
+        login substitui o definido aqui.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserUpdate"
+      responses:
+        "200":
+          description: Pessoa alterada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /teams:
+    get:
+      operationId: listTeams
+      tags: [admin]
+      summary: Equipes da organização, com membros (admin)
+      responses:
+        "200":
+          description: Equipes em ordem de nome
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      operationId: createTeam
+      tags: [admin]
+      summary: Cria uma equipe (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInput"
+      responses:
+        "201":
+          description: Equipe criada, sem membros
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /teams/{teamId}:
+    parameters:
+      - $ref: "#/components/parameters/TeamId"
+    patch:
+      operationId: updateTeam
+      tags: [admin]
+      summary: Renomeia uma equipe (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamInput"
+      responses:
+        "200":
+          description: Equipe alterada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      operationId: deleteTeam
+      tags: [admin]
+      summary: Apaga uma equipe e os vínculos dela (admin)
+      description: As pessoas continuam cadastradas; só deixam de pertencer à equipe.
+      responses:
+        "204":
+          description: Equipe apagada
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /teams/{teamId}/members/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/TeamId"
+      - $ref: "#/components/parameters/UserId"
+    put:
+      operationId: putTeamMember
+      tags: [admin]
+      summary: Põe uma pessoa na equipe, ou muda se ela é gestora dela (admin)
+      description: |
+        Gestores da equipe veem e aprovam as horas dos membros (aprovação
+        semanal, M15). Marcar `isManager` não muda o papel da pessoa.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TeamMemberInput"
+      responses:
+        "200":
+          description: Equipe com o membro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteTeamMember
+      tags: [admin]
+      summary: Tira uma pessoa da equipe (admin)
+      responses:
+        "200":
+          description: Equipe sem o membro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Team"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     cookieAuth:
@@ -466,6 +739,27 @@ components:
         Cookie de sessão gravado no login. Em HTTPS o nome ganha o prefixo
         `__Host-` (`__Host-timetrack_session`).
   parameters:
+    ActivityId:
+      name: activityId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -492,6 +786,12 @@ components:
         type: string
       example: '"3"'
   responses:
+    Forbidden:
+      description: O papel da pessoa não permite a ação
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     BadRequest:
       description: Pedido inválido (campo faltando, horário fora de ordem)
       content:
@@ -499,7 +799,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     NotFound:
-      description: Não existe, ou não é da pessoa logada
+      description: Não existe, ou não é da pessoa logada (ou da organização dela)
       content:
         application/json:
           schema:
@@ -507,7 +807,8 @@ components:
     Conflict:
       description: |
         `overlap`: o bloco se sobrepõe a outro da pessoa (ou começa depois de
-        um timer rodando). `locked`: o lançamento já foi aprovado.
+        um timer rodando). `locked`: o lançamento já foi aprovado. Na
+        administração: `name_taken` (nome repetido) e `self_lockout`.
       content:
         application/json:
           schema:
@@ -563,6 +864,141 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    Activity:
+      type: object
+      required: [id, name, billable, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Reunião interna
+        billable:
+          type: boolean
+          description: Se as horas nessa atividade podem ser cobradas de cliente.
+        active:
+          type: boolean
+          description: Atividade desativada some da escolha de quem lança.
+    ActivityList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Activity"
+    ActivityCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        billable:
+          type: boolean
+          default: false
+    ActivityUpdate:
+      type: object
+      description: Só os campos enviados mudam.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        billable:
+          type: boolean
+        active:
+          type: boolean
+    User:
+      type: object
+      required: [id, email, name, role, timezone, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        timezone:
+          type: string
+          example: America/Sao_Paulo
+        active:
+          type: boolean
+    UserList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/User"
+    UserUpdate:
+      type: object
+      description: Só os campos enviados mudam.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          $ref: "#/components/schemas/Role"
+        timezone:
+          type: string
+        active:
+          type: boolean
+    Team:
+      type: object
+      required: [id, name, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamMember"
+    TeamMember:
+      type: object
+      required: [userId, name, email, isManager]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        isManager:
+          type: boolean
+    TeamList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Team"
+    TeamInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    TeamMemberInput:
+      type: object
+      required: [isManager]
+      properties:
+        isManager:
+          type: boolean
     Me:
       type: object
       required: [id, email, name, role, timezone, organization, csrfToken]

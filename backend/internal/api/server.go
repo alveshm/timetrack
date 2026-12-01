@@ -23,10 +23,21 @@ type Users interface {
 	GetUserWithOrganization(ctx context.Context, id uuid.UUID) (db.GetUserWithOrganizationRow, error)
 }
 
+// Store é o banco com transações. *pgxpool.Pool satisfaz; as rotas de
+// atividades e administração precisam dele.
+type Store interface {
+	db.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Server implementa StrictServerInterface.
 type Server struct {
 	db    Pinger
 	users Users
+	// store é o mesmo db quando ele aceita queries e transações (o pool da
+	// API). Atende atividades e administração; fica nil em testes que só
+	// usam o health check.
+	store Store
 	// entries atende /time-entries (ver WithTimeEntries).
 	entries *timeEntries
 	// clock troca o relógio dos lançamentos e do timer (ver WithClock).
@@ -55,6 +66,9 @@ func WithClock(now func() time.Time) Option {
 // NewServer cria a implementação dos handlers.
 func NewServer(db Pinger, users Users, exposeErrors bool, opts ...Option) *Server {
 	s := &Server{db: db, users: users, exposeErrors: exposeErrors}
+	if st, ok := db.(Store); ok {
+		s.store = st
+	}
 	for _, o := range opts {
 		o(s)
 	}
