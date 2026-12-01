@@ -21,8 +21,8 @@ var OutlookScopes = []string{"offline_access", "User.Read", "Calendars.Read"}
 // e o worker leem.
 type Outlook struct {
 	// Enabled é false quando não há registro de app (OUTLOOK_CLIENT_ID e
-	// ENTRA_CLIENT_ID vazios) ou com OUTLOOK_ENABLED=false: a tela mostra
-	// "não configurada".
+	// ENTRA_CLIENT_ID vazios), com OUTLOOK_ENABLED=false ou quando só há o
+	// login Microsoft sem TOKEN_ENCRYPTION_KEY: a tela mostra "não configurada".
 	Enabled bool
 	// ClientID e ClientSecret são do registro de app no Entra ID. Sem
 	// OUTLOOK_CLIENT_ID, usa o mesmo registro do login Microsoft (ENTRA_*).
@@ -88,16 +88,21 @@ func loadOutlook(publicURL string, getenv func(string) string) (Outlook, error) 
 		GraphURL:     strings.TrimRight(get("GRAPH_API_URL", "https://graph.microsoft.com/v1.0"), "/"),
 		CallbackURL:  publicURL + "/api/v1/integrations/outlook/callback",
 	}
+	reused := false
 	if o.ClientID == "" && o.ClientSecret == "" {
 		// Reaproveita o registro de app do login Microsoft.
 		o.ClientID, o.ClientSecret = get("ENTRA_CLIENT_ID", ""), get("ENTRA_CLIENT_SECRET", "")
+		reused = o.ClientID != ""
 	}
 	enabled, err := parseBool("OUTLOOK_ENABLED", get("OUTLOOK_ENABLED", "true"))
 	if err != nil {
 		return Outlook{}, err
 	}
-	if o.ClientID == "" || !enabled {
-		return o, nil
+	keyStr := get("TOKEN_ENCRYPTION_KEY", "")
+	if o.ClientID == "" || !enabled || (reused && keyStr == "") {
+		// Com só o login Microsoft e sem chave para cifrar tokens, o Outlook
+		// fica desligado em vez de impedir a API de subir.
+		return Outlook{TenantID: o.TenantID, CallbackURL: o.CallbackURL}, nil
 	}
 	o.Enabled = true
 	if o.ClientSecret == "" {
@@ -130,7 +135,6 @@ func loadOutlook(publicURL string, getenv func(string) string) (Outlook, error) 
 		return Outlook{}, fmt.Errorf("OUTLOOK_FUTURE_DAYS inválido (1 a 90)")
 	}
 
-	keyStr := get("TOKEN_ENCRYPTION_KEY", "")
 	if keyStr == "" {
 		return Outlook{}, fmt.Errorf("as sugestões do Outlook precisam de TOKEN_ENCRYPTION_KEY (gere com: openssl rand -base64 32)")
 	}

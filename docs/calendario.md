@@ -40,6 +40,13 @@ enviados ou aprovados aparecem com cadeado e abrem só para leitura.
 - **Timer.** Quando o estado do timer muda (play, pause, outra aba), o
   calendário recarrega os blocos da semana.
 - A URL guarda o lugar: `?dia=2026-12-03&visao=dia` (`semana`, `dia` ou `lista`).
+- **Reuniões do Outlook** (M14, [outlook.md](outlook.md)) aparecem tracejadas
+  por baixo dos blocos, nas visões de semana e dia, e não contam nos totais.
+  Clique abre o formulário com o horário e o assunto da reunião ("Lançar
+  reunião do Outlook"); salvar cria o lançamento e marca a sugestão como
+  aceita, "Ignorar reunião" a esconde. O calendário busca sugestões a cada
+  60 s (`calendar/suggestions.ts`) e esconde as que já têm lançamento cobrindo
+  metade da reunião.
 
 ## Testes
 

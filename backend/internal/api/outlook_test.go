@@ -100,7 +100,9 @@ type fakeOutlook struct {
 	disconnected bool
 }
 
-func (f *fakeOutlook) Status(context.Context, uuid.UUID) (outlook.Status, error) { return f.status, nil }
+func (f *fakeOutlook) Status(context.Context, uuid.UUID) (outlook.Status, error) {
+	return f.status, nil
+}
 
 func (f *fakeOutlook) RequestSync(context.Context, uuid.UUID) error {
 	f.syncs++

@@ -20,6 +20,13 @@ func TestLoadOutlookDisabledWithoutApp(t *testing.T) {
 	if err != nil || o.Enabled {
 		t.Fatalf("OUTLOOK_ENABLED=false desliga: %+v %v", o, err)
 	}
+	// Só o login Microsoft, sem TOKEN_ENCRYPTION_KEY: desligado, sem erro.
+	o, err = loadOutlook("https://horas.exemplo.com", env(map[string]string{
+		"ENTRA_TENANT_ID": "t", "ENTRA_CLIENT_ID": "app", "ENTRA_CLIENT_SECRET": "s",
+	}))
+	if err != nil || o.Enabled {
+		t.Fatalf("login Microsoft sem chave: %+v %v", o, err)
+	}
 }
 
 func TestLoadOutlookReusesTheLoginApp(t *testing.T) {
