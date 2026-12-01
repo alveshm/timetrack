@@ -9,9 +9,10 @@ info:
 
     ## Autenticação
 
-    O login é feito pelo navegador, fora deste contrato:
-    `GET /api/v1/auth/login` leva à conta Microsoft (ou ao formulário do modo
-    de desenvolvimento) e, na volta, a API grava um cookie de sessão
+    As rotas de login ficam fora deste contrato, em `/api/v1/auth/*`
+    (descritas em docs/login.md): cadastro e login com e-mail e senha
+    (`POST /auth/signup`, `POST /auth/password-login`) e conta Microsoft
+    (`GET /auth/login`). Todas terminam gravando um cookie de sessão
     `HttpOnly`. Toda rota marcada com `cookieAuth` responde 401 sem esse
     cookie. Requisições que alteram dados (POST, PUT, PATCH, DELETE) também
     precisam do cabeçalho `X-CSRF-Token` com o `csrfToken` de `GET /me`, ou

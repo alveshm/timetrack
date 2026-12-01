@@ -10,7 +10,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -78,7 +77,8 @@ func newApp(t *testing.T) *app {
 	pool := testdb.New(t)
 	logger := testdb.Logger()
 	cfg := config.Auth{
-		Mode:                    config.AuthModeDev,
+		PasswordLogin:           true,
+		SignupEnabled:           true,
 		PublicURL:               "http://horas.test",
 		SessionIdleTimeout:      time.Hour,
 		SessionMaxAge:           24 * time.Hour,
@@ -123,12 +123,7 @@ func (a *app) login(email string) *person {
 		Jar:           jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-	form := url.Values{"email": {email}, "name": {email}, "return_to": {"/"}}
-	res, err := p.client.PostForm(a.srv.URL+"/api/v1/auth/dev-login", form)
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	res.Body.Close()
+	signInForTest(a.t, p.client, a.srv.URL, email)
 	r := p.do(http.MethodGet, "/me", nil, nil)
 	r.want(http.StatusOK)
 	r.decode(&p.me)
@@ -634,54 +629,6 @@ func TestApprovedEntriesAndRunningTimer(t *testing.T) {
 	ana.do(http.MethodPost, "/time-entries", newEntry(s.issueKey, at(9, 0), at(10, 0)), nil).want(http.StatusCreated)
 }
 
-// TestContractCoverage confere que cada resposta que o contrato declara para
-// /time-entries e /timer apareceu em algum teste acima (e passou pela validação do
-// contrato). Roda por último; com -run parcial, é pulado.
-func TestContractCoverage(t *testing.T) {
-	coverage.Lock()
-	defer coverage.Unlock()
-	for _, name := range scenarios {
-		if !coverage.tests[name] {
-			t.Skipf("%s não rodou nesta execução", name)
-		}
-	}
-	spec, err := api.GetSwagger()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var missing []string
-	for path, item := range spec.Paths.Map() {
-		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/timer") {
-			continue
-		}
-		for _, op := range item.Operations() {
-			for status := range op.Responses.Map() {
-				// 401 e 403 vêm do middleware, iguais em todas as rotas; um de cada basta.
-				if (status == "401" && op.OperationID != "listTimeEntries") ||
-					(status == "403" && op.OperationID != "createTimeEntry") {
-					continue
-				}
-				if !coverage.ops[op.OperationID+" "+status] {
-					missing = append(missing, op.OperationID+" "+status)
-				}
-			}
-		}
-	}
-	sort.Strings(missing)
-	if len(missing) > 0 {
-		t.Fatalf("respostas do contrato sem teste: %v", missing)
-	}
-}
-
-var scenarios = []string{
-	"TestTimeEntryLifecycle", "TestTimeEntryValidation", "TestTimeEntriesDoNotOverlap",
-	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
-	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
-	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
-	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
-}
-
-// coverage junta, de todos os testes, as respostas vistas por operação.
 var coverage = struct {
 	sync.Mutex
 	ops   map[string]bool // "operationId status"

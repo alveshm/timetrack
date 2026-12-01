@@ -47,7 +47,7 @@ export function App({
     );
   } else if (!session.data) {
     const returnTo = window.location.pathname + window.location.search;
-    content = <LoginPage error={loginError} returnTo={returnTo} />;
+    content = <LoginPage error={loginError} returnTo={returnTo} fetchImpl={fetchImpl} />;
   } else if (path.startsWith("/admin")) {
     content = <AdminPage api={api} me={session.data} />;
   } else {

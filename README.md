@@ -20,9 +20,9 @@ Este repositório é um monorepo:
 | `docker-compose.prod.yml` | Imagens de produção rodando juntas, para testar antes do deploy |
 | `backend/Dockerfile`, `apps/web/Dockerfile` | Imagens de desenvolvimento (`dev`) e de produção (`api`, `worker`, `prod`) |
 | `infra/azure` | Homologação no Azure em Bicep |
-| `backend/internal/auth` | Login (Entra ID ou formulário de dev), sessões e proteção das rotas |
+| `backend/internal/auth` | Login (e-mail e senha, conta Microsoft), sessões e proteção das rotas |
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
-| `docs/login.md` | Login, sessões, CSRF e como registrar o app no Entra ID |
+| `docs/login.md` | Cadastro, login, sessões, CSRF e como ligar a conta Microsoft |
 | `docs/admin.md` | Administração: atividades internas, pessoas e equipes |
 | `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
@@ -37,10 +37,10 @@ Não é preciso instalar Go nem Node.
 make up      # ou: docker compose up -d --build --wait
 ```
 
-Depois abra http://localhost:5173. Sem configurar nada, o login é um formulário
-local (escolha e-mail, nome e papel; a primeira pessoa vira admin). Para entrar
-com a conta Microsoft, veja [docs/login.md](docs/login.md). Depois do login, a
-página mostra o estado da API e do banco.
+Depois abra http://localhost:5173 e clique em "Criar conta": o login é com
+e-mail e senha, e a primeira pessoa a se cadastrar vira admin. Para ligar
+também a conta Microsoft, veja [docs/login.md](docs/login.md). Depois do
+login, a página mostra o estado da API e do banco.
 
 Os quatro serviços (Postgres, API, worker e web) rodam em contêineres com o
 código montado da sua máquina, então editar um arquivo recarrega sozinho: o Go
@@ -180,8 +180,8 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `HEALTH_ADDR` | vazio | Onde o worker responde `/healthz` (`:8081` na imagem) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
-| `PUBLIC_URL`, `ENTRA_*`, `SESSION_*` | ver [docs/login.md](docs/login.md#variáveis) | Login e sessões (só a API) |
-| `JIRA_*`, `TOKEN_ENCRYPTION_KEY` | ver [docs/jira.md](docs/jira.md#variáveis) | Integração com o Jira (só a API). Vazio desliga |
+| `PUBLIC_URL`, `SIGNUP_*`, `PASSWORD_LOGIN`, `ENTRA_*`, `SESSION_*` | ver [docs/login.md](docs/login.md#variáveis) | Login e sessões (só a API) |
+| `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
 de erro e a senha de desenvolvimento do banco é recusada. Logs feitos durante
@@ -197,6 +197,7 @@ ver logs, traces e alertas estão em [docs/deploy.md](docs/deploy.md).
 
 O plano completo está dividido em módulos (M01 a M18). Já estão aqui o M01
 (fundação), o M02 (migrações, sqlc e fila River), o M03 (imagens,
-homologação e monitoração) e o M04 (login com Entra ID e sessões). Com o M04
+homologação e monitoração) e o M04 (login com e-mail e senha ou conta
+Microsoft, e sessões). Com o M04
 ficam liberados o M05 (conexão com o Jira), o M06 (API de lançamentos) e o
 M07 (atividades e admin).

@@ -66,14 +66,10 @@ type entraClaims struct {
 	Roles             []string `json:"roles"`
 }
 
-// handleLogin começa o login. Em modo dev mostra o formulário; em modo Entra
-// redireciona para a Microsoft com Authorization Code + PKCE.
+// handleLogin começa o login Microsoft: redireciona para o Entra ID com
+// Authorization Code + PKCE.
 func (a *Auth) handleLogin(w http.ResponseWriter, r *http.Request) {
 	returnTo := safeReturnTo(r.URL.Query().Get("return_to"))
-	if a.cfg.Mode == config.AuthModeDev {
-		a.renderDevLogin(w, returnTo)
-		return
-	}
 
 	oauthCfg, _, err := a.entra.setup(r.Context())
 	if err != nil {

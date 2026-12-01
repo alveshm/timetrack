@@ -211,7 +211,11 @@ func (p *person) events(t *testing.T) <-chan api.TimerState {
 		t.Fatalf("GET /timer/events: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
 	coverage.Lock()
-	coverage.ops["getTimerEvents 200"] = true
+	route, _, err := p.app.router.FindRoute(req)
+	if err != nil {
+		t.Fatalf("GET /timer/events fora do contrato: %v", err)
+	}
+	coverage.ops[route.Operation.OperationID+" 200"] = true
 	coverage.tests[strings.SplitN(t.Name(), "/", 2)[0]] = true
 	coverage.Unlock()
 
