@@ -30,7 +30,8 @@ x-go-service: &go-service
     ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
     ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
     ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
-    # Jira (só a API lê). Sem JIRA_CLIENT_ID a integração fica desligada
+    # Jira (a API conecta as contas; o worker envia os worklogs). Sem
+    # JIRA_CLIENT_ID a integração fica desligada
     # (docs/jira.md).
     JIRA_CLIENT_ID: ${JIRA_CLIENT_ID:-}
     JIRA_CLIENT_SECRET: ${JIRA_CLIENT_SECRET:-}

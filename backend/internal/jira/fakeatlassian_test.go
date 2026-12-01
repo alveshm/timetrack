@@ -37,6 +37,20 @@ type fakeAtlassian struct {
 	jqls    []string
 	jiraErr int            // as próximas N chamadas de issues respondem 500
 	gets    map[string]int // GET /issue/{key} por chave
+
+	// Worklogs do site falso (fakeworklogs_test.go).
+	worklogs []*fakeWorklog
+	wlSeq    int
+	wlCalls  []string
+	// wlErr faz as próximas N chamadas de worklog responderem 500.
+	wlErr int
+	// loseCreate faz as próximas N criações gravarem o worklog e responderem
+	// 500, como se a resposta se perdesse no caminho.
+	loseCreate int
+	// noWorklogFor são as contas que o Jira proíbe de registrar horas.
+	noWorklogFor []string
+	// onWorklog roda (sem a trava) antes de cada chamada de worklog.
+	onWorklog func(method string)
 }
 
 func newFakeAtlassian(t *testing.T) *fakeAtlassian {
@@ -81,6 +95,7 @@ func newFakeAtlassian(t *testing.T) *fakeAtlassian {
 		writeJSON(w, http.StatusOK, map[string]any{"accountId": account, "displayName": "Nome " + account, "active": true})
 	}))
 	f.issueRoutes(mux)
+	f.worklogRoutes(mux)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f

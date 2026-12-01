@@ -621,6 +621,7 @@ func toTimeEntry(r db.GetTimeEntryViewRow) TimeEntry {
 		Version:     int(e.Version),
 		CreatedAt:   e.CreatedAt,
 		UpdatedAt:   e.UpdatedAt,
+		JiraSync:    jiraSync(r),
 	}
 	if e.DurationMin != nil {
 		d := int(*e.DurationMin)

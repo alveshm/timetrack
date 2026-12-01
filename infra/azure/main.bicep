@@ -343,9 +343,18 @@ var backendEnv = [
   { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
 ]
 
+// Jira, só com a integração ligada: a API conecta as contas e o worker envia
+// os worklogs (M13) com os tokens de cada pessoa, então os dois precisam das
+// mesmas variáveis. O callback é <publicUrl>/api/v1/integrations/jira/callback.
+var jiraEnv = jiraEnabled ? [
+  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
+  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
+  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
+  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
+] : []
+
 // Variáveis só da API (worker e migrate não usam). Login: e-mail e senha
-// sempre; a conta Microsoft só com o registro de app configurado. Jira só com
-// a integração ligada; o callback é <publicUrl>/api/v1/integrations/jira/callback.
+// sempre; a conta Microsoft só com o registro de app configurado.
 var apiEnv = concat([
   { name: 'PUBLIC_URL', value: effectivePublicUrl }
   { name: 'SIGNUP_ALLOWED_DOMAINS', value: signupAllowedDomains }
@@ -353,12 +362,7 @@ var apiEnv = concat([
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-] : [], jiraEnabled ? [
-  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
-  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
-  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
-  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
-] : [])
+] : [], jiraEnv)
 
 var identity = {
   type: 'UserAssigned'
@@ -490,7 +494,7 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: backendEnv
+          env: concat(backendEnv, jiraEnv)
           probes: [
             {
               type: 'Liveness'

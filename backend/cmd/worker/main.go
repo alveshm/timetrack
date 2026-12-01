@@ -1,8 +1,7 @@
 // Comando worker roda os jobs em segundo plano do Timetrack, pela fila River.
 //
-// Hoje só há o heartbeat periódico. Os jobs reais (timer esquecido, envio de
-// worklogs, sincronização do Outlook) chegam nos módulos M09, M13 e M14 e são
-// registrados em internal/queue.
+// Os jobs ficam em internal/queue: heartbeat, limpezas, timer esquecido (M09)
+// e envio de worklogs ao Jira (M13). A sincronização do Outlook chega no M14.
 package main
 
 import (
@@ -22,6 +21,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/buildinfo"
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
+	"github.com/alveshm/timetrack/backend/internal/jira"
 	"github.com/alveshm/timetrack/backend/internal/queue"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
@@ -35,6 +35,13 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	// O worker envia os worklogs com a conta de cada pessoa: precisa das mesmas
+	// JIRA_* e TOKEN_ENCRYPTION_KEY da API. O PUBLIC_URL só serve ao callback
+	// do OAuth, que é da API.
+	jiraCfg, err := config.LoadJira(os.Getenv("PUBLIC_URL"))
 	if err != nil {
 		return err
 	}
@@ -77,10 +84,16 @@ func run() error {
 	}
 	go watchDatabase(ctx, pool, cfg.WorkerTick, &healthy, logger)
 
+	jiraSvc, err := jira.NewService(jiraCfg, pool, logger)
+	if err != nil {
+		return err
+	}
+
 	client, err := queue.NewWorkerClient(pool, queue.Config{
 		Logger:              logger,
 		HeartbeatInterval:   cfg.WorkerTick,
 		TimerForgottenAfter: cfg.TimerForgottenAfter,
+		Jira:                jiraSvc,
 	})
 	if err != nil {
 		return err
@@ -88,7 +101,7 @@ func run() error {
 	if err := client.Start(ctx); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
 	}
-	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
+	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "jira", jiraCfg.Enabled, "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
 
 	<-ctx.Done()
 	logger.Info("encerrando worker")
