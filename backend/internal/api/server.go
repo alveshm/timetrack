@@ -27,6 +27,8 @@ type Users interface {
 type Server struct {
 	db    Pinger
 	users Users
+	// entries atende /time-entries (ver WithTimeEntries).
+	entries *timeEntries
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
@@ -36,9 +38,17 @@ type Server struct {
 
 var _ StrictServerInterface = (*Server)(nil)
 
+// Option liga partes opcionais do Server. Cada módulo que precisa de
+// dependências próprias traz a sua (WithTimeEntries, por exemplo).
+type Option func(*Server)
+
 // NewServer cria a implementação dos handlers.
-func NewServer(db Pinger, users Users, exposeErrors bool) *Server {
-	return &Server{db: db, users: users, exposeErrors: exposeErrors}
+func NewServer(db Pinger, users Users, exposeErrors bool, opts ...Option) *Server {
+	s := &Server{db: db, users: users, exposeErrors: exposeErrors}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // GetMe devolve a pessoa da sessão. Lê só pelo UserID da sessão: não há

@@ -71,6 +71,11 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 				func() (river.JobArgs, *river.InsertOpts) { return CleanupSessionsArgs{}, nil },
 				nil,
 			),
+			river.NewPeriodicJob(
+				river.PeriodicInterval(time.Hour),
+				func() (river.JobArgs, *river.InsertOpts) { return CleanupIdempotencyKeysArgs{}, nil },
+				nil,
+			),
 		},
 		ErrorHandler: &errorHandler{logger: cfg.Logger},
 	})
@@ -101,10 +106,13 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 }
 
 // registerWorkers registra todos os workers da aplicação. Os módulos seguintes
-// adicionam os seus aqui (limpeza de sessões no M04, timer esquecido no M09, worklogs no M13, Outlook no M14).
+// adicionam os seus aqui (limpeza de sessões no M04, chaves de idempotência no M06, timer esquecido no M09, worklogs no M13, Outlook no M14).
 func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger) error {
 	if err := river.AddWorkerSafely(workers, &HeartbeatWorker{Logger: logger}); err != nil {
 		return err
 	}
-	return river.AddWorkerSafely(workers, &CleanupSessionsWorker{DB: pool, Logger: logger})
+	if err := river.AddWorkerSafely(workers, &CleanupSessionsWorker{DB: pool, Logger: logger}); err != nil {
+		return err
+	}
+	return river.AddWorkerSafely(workers, &CleanupIdempotencyKeysWorker{DB: pool, Logger: logger})
 }

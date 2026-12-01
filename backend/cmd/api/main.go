@@ -75,7 +75,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpserver.New(logger,
-			api.NewServer(pool, db.New(pool), cfg.Env == "development").WithJira(jiraSvc),
+			api.NewServer(pool, db.New(pool), cfg.Env == "development", api.WithTimeEntries(pool, nil)).WithJira(jiraSvc),
 			auth.New(authCfg, pool, logger),
 			jiraSvc),
 		ReadHeaderTimeout: 10 * time.Second,

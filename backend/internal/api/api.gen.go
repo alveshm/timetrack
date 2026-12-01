@@ -63,6 +63,29 @@ const (
 	Member  Role = "member"
 )
 
+// Defines values for TimeEntrySource.
+const (
+	Calendar TimeEntrySource = "calendar"
+	Manual   TimeEntrySource = "manual"
+	Timer    TimeEntrySource = "timer"
+)
+
+// Defines values for TimeEntryStatus.
+const (
+	Approved  TimeEntryStatus = "approved"
+	Draft     TimeEntryStatus = "draft"
+	Submitted TimeEntryStatus = "submitted"
+)
+
+// BulkError defines model for BulkError.
+type BulkError struct {
+	Code string `json:"code"`
+
+	// Index Posição (a partir de 0) do item que falhou, quando o erro é de um item.
+	Index   *int   `json:"index,omitempty"`
+	Message string `json:"message"`
+}
+
 // Check defines model for Check.
 type Check struct {
 	// Error Mensagem de erro quando a verificação falha.
@@ -188,6 +211,20 @@ type Me struct {
 	Timezone     string             `json:"timezone"`
 }
 
+// NewTimeEntries defines model for NewTimeEntries.
+type NewTimeEntries struct {
+	Items []NewTimeEntry `json:"items"`
+}
+
+// NewTimeEntry Informe `jiraIssueKey` ou `activityId`, só um dos dois. O bloco dura até 24 h.
+type NewTimeEntry struct {
+	ActivityId   *openapi_types.UUID `json:"activityId,omitempty"`
+	Description  *string             `json:"description,omitempty"`
+	EndedAt      time.Time           `json:"endedAt"`
+	JiraIssueKey *string             `json:"jiraIssueKey,omitempty"`
+	StartedAt    time.Time           `json:"startedAt"`
+}
+
 // OrganizationRef defines model for OrganizationRef.
 type OrganizationRef struct {
 	Id   openapi_types.UUID `json:"id"`
@@ -197,14 +234,105 @@ type OrganizationRef struct {
 // Role defines model for Role.
 type Role string
 
+// TimeEntry Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois.
+type TimeEntry struct {
+	Activity    *TimeEntryActivity `json:"activity,omitempty"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	Description string             `json:"description"`
+
+	// DurationMin Duração em minutos inteiros; vazia com o timer rodando.
+	DurationMin *int `json:"durationMin"`
+
+	// EndedAt Vazio enquanto o timer está rodando.
+	EndedAt   *time.Time         `json:"endedAt"`
+	Id        openapi_types.UUID `json:"id"`
+	JiraIssue *TimeEntryIssue    `json:"jiraIssue,omitempty"`
+	Source    TimeEntrySource    `json:"source"`
+	StartedAt time.Time          `json:"startedAt"`
+	Status    TimeEntryStatus    `json:"status"`
+	UpdatedAt time.Time          `json:"updatedAt"`
+
+	// Version Sobe a cada alteração; é o valor do ETag.
+	Version int `json:"version"`
+}
+
+// TimeEntryActivity defines model for TimeEntryActivity.
+type TimeEntryActivity struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// TimeEntryIssue defines model for TimeEntryIssue.
+type TimeEntryIssue struct {
+	Key        string `json:"key"`
+	ProjectKey string `json:"projectKey"`
+	Summary    string `json:"summary"`
+}
+
+// TimeEntryList defines model for TimeEntryList.
+type TimeEntryList struct {
+	Items []TimeEntry `json:"items"`
+}
+
+// TimeEntryPatch Só os campos enviados mudam. `jiraIssueKey` e `activityId` não podem vir juntos.
+type TimeEntryPatch struct {
+	ActivityId   *openapi_types.UUID `json:"activityId,omitempty"`
+	Description  *string             `json:"description,omitempty"`
+	EndedAt      *time.Time          `json:"endedAt,omitempty"`
+	JiraIssueKey *string             `json:"jiraIssueKey,omitempty"`
+	StartedAt    *time.Time          `json:"startedAt,omitempty"`
+}
+
+// TimeEntrySource defines model for TimeEntrySource.
+type TimeEntrySource string
+
+// TimeEntryStatus defines model for TimeEntryStatus.
+type TimeEntryStatus string
+
 // Version defines model for Version.
 type Version struct {
 	Commit  string `json:"commit"`
 	Version string `json:"version"`
 }
 
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = string
+
+// IfMatch defines model for IfMatch.
+type IfMatch = string
+
+// BadRequest defines model for BadRequest.
+type BadRequest = Error
+
+// BulkBadRequest defines model for BulkBadRequest.
+type BulkBadRequest = BulkError
+
+// BulkConflict defines model for BulkConflict.
+type BulkConflict = BulkError
+
+// BulkUnprocessable defines model for BulkUnprocessable.
+type BulkUnprocessable = BulkError
+
+// CSRFRejected defines model for CSRFRejected.
+type CSRFRejected = Error
+
+// Conflict defines model for Conflict.
+type Conflict = Error
+
+// NotFound defines model for NotFound.
+type NotFound = Error
+
+// PreconditionFailed defines model for PreconditionFailed.
+type PreconditionFailed = Error
+
+// PreconditionRequired defines model for PreconditionRequired.
+type PreconditionRequired = Error
+
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
+
+// Unprocessable defines model for Unprocessable.
+type Unprocessable = Error
 
 // PickJiraIssuesParams defines parameters for PickJiraIssues.
 type PickJiraIssuesParams struct {
@@ -214,6 +342,49 @@ type PickJiraIssuesParams struct {
 	// Limit Máximo de issues por seção.
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListTimeEntriesParams defines parameters for ListTimeEntries.
+type ListTimeEntriesParams struct {
+	From time.Time `form:"from" json:"from"`
+	To   time.Time `form:"to" json:"to"`
+}
+
+// CreateTimeEntryParams defines parameters for CreateTimeEntry.
+type CreateTimeEntryParams struct {
+	// IdempotencyKey Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+	// o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+	// resposta da primeira vez; com outro corpo, 422.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// CreateTimeEntriesParams defines parameters for CreateTimeEntries.
+type CreateTimeEntriesParams struct {
+	// IdempotencyKey Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+	// o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+	// resposta da primeira vez; com outro corpo, 422.
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// DeleteTimeEntryParams defines parameters for DeleteTimeEntry.
+type DeleteTimeEntryParams struct {
+	// IfMatch ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// UpdateTimeEntryParams defines parameters for UpdateTimeEntry.
+type UpdateTimeEntryParams struct {
+	// IfMatch ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// CreateTimeEntryJSONRequestBody defines body for CreateTimeEntry for application/json ContentType.
+type CreateTimeEntryJSONRequestBody = NewTimeEntry
+
+// CreateTimeEntriesJSONRequestBody defines body for CreateTimeEntries for application/json ContentType.
+type CreateTimeEntriesJSONRequestBody = NewTimeEntries
+
+// UpdateTimeEntryJSONRequestBody defines body for UpdateTimeEntry for application/json ContentType.
+type UpdateTimeEntryJSONRequestBody = TimeEntryPatch
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -235,6 +406,24 @@ type ServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// Lançamentos da pessoa num intervalo
+	// (GET /time-entries)
+	ListTimeEntries(w http.ResponseWriter, r *http.Request, params ListTimeEntriesParams)
+	// Cria um lançamento
+	// (POST /time-entries)
+	CreateTimeEntry(w http.ResponseWriter, r *http.Request, params CreateTimeEntryParams)
+	// Cria vários lançamentos de uma vez
+	// (POST /time-entries/bulk)
+	CreateTimeEntries(w http.ResponseWriter, r *http.Request, params CreateTimeEntriesParams)
+	// Exclui um lançamento
+	// (DELETE /time-entries/{id})
+	DeleteTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteTimeEntryParams)
+	// Um lançamento
+	// (GET /time-entries/{id})
+	GetTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// Altera um lançamento
+	// (PATCH /time-entries/{id})
+	UpdateTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateTimeEntryParams)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -384,6 +573,294 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// ListTimeEntries operation middleware
+func (siw *ServerInterfaceWrapper) ListTimeEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTimeEntriesParams
+
+	// ------------- Required query parameter "from" -------------
+
+	if paramValue := r.URL.Query().Get("from"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "from", r.URL.Query(), &params.From)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	if paramValue := r.URL.Query().Get("to"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "to", r.URL.Query(), &params.To)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTimeEntries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTimeEntry operation middleware
+func (siw *ServerInterfaceWrapper) CreateTimeEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateTimeEntryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTimeEntry(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTimeEntries operation middleware
+func (siw *ServerInterfaceWrapper) CreateTimeEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateTimeEntriesParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTimeEntries(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTimeEntry operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTimeEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteTimeEntryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTimeEntry(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetTimeEntry operation middleware
+func (siw *ServerInterfaceWrapper) GetTimeEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTimeEntry(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTimeEntry operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTimeEntry(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params UpdateTimeEntryParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTimeEntry(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -524,12 +1001,38 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/jira/issues/picker", wrapper.PickJiraIssues)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc("GET "+options.BaseURL+"/time-entries", wrapper.ListTimeEntries)
+	m.HandleFunc("POST "+options.BaseURL+"/time-entries", wrapper.CreateTimeEntry)
+	m.HandleFunc("POST "+options.BaseURL+"/time-entries/bulk", wrapper.CreateTimeEntries)
+	m.HandleFunc("DELETE "+options.BaseURL+"/time-entries/{id}", wrapper.DeleteTimeEntry)
+	m.HandleFunc("GET "+options.BaseURL+"/time-entries/{id}", wrapper.GetTimeEntry)
+	m.HandleFunc("PATCH "+options.BaseURL+"/time-entries/{id}", wrapper.UpdateTimeEntry)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
 
 	return m
 }
 
+type BadRequestJSONResponse Error
+
+type BulkBadRequestJSONResponse BulkError
+
+type BulkConflictJSONResponse BulkError
+
+type BulkUnprocessableJSONResponse BulkError
+
+type CSRFRejectedJSONResponse Error
+
+type ConflictJSONResponse Error
+
+type NotFoundJSONResponse Error
+
+type PreconditionFailedJSONResponse Error
+
+type PreconditionRequiredJSONResponse Error
+
 type UnauthenticatedJSONResponse Error
+
+type UnprocessableJSONResponse Error
 
 type GetHealthRequestObject struct {
 }
@@ -726,6 +1229,381 @@ func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) e
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListTimeEntriesRequestObject struct {
+	Params ListTimeEntriesParams
+}
+
+type ListTimeEntriesResponseObject interface {
+	VisitListTimeEntriesResponse(w http.ResponseWriter) error
+}
+
+type ListTimeEntries200JSONResponse TimeEntryList
+
+func (response ListTimeEntries200JSONResponse) VisitListTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTimeEntries400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListTimeEntries400JSONResponse) VisitListTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTimeEntries401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTimeEntries401JSONResponse) VisitListTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntryRequestObject struct {
+	Params CreateTimeEntryParams
+	Body   *CreateTimeEntryJSONRequestBody
+}
+
+type CreateTimeEntryResponseObject interface {
+	VisitCreateTimeEntryResponse(w http.ResponseWriter) error
+}
+
+type CreateTimeEntry201ResponseHeaders struct {
+	ETag string
+}
+
+type CreateTimeEntry201JSONResponse struct {
+	Body    TimeEntry
+	Headers CreateTimeEntry201ResponseHeaders
+}
+
+func (response CreateTimeEntry201JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type CreateTimeEntry400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateTimeEntry400JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntry401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateTimeEntry401JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntry403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response CreateTimeEntry403JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntry409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateTimeEntry409JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntry422JSONResponse struct{ UnprocessableJSONResponse }
+
+func (response CreateTimeEntry422JSONResponse) VisitCreateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntriesRequestObject struct {
+	Params CreateTimeEntriesParams
+	Body   *CreateTimeEntriesJSONRequestBody
+}
+
+type CreateTimeEntriesResponseObject interface {
+	VisitCreateTimeEntriesResponse(w http.ResponseWriter) error
+}
+
+type CreateTimeEntries201JSONResponse TimeEntryList
+
+func (response CreateTimeEntries201JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntries400JSONResponse struct{ BulkBadRequestJSONResponse }
+
+func (response CreateTimeEntries400JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntries401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateTimeEntries401JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntries403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response CreateTimeEntries403JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntries409JSONResponse struct{ BulkConflictJSONResponse }
+
+func (response CreateTimeEntries409JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTimeEntries422JSONResponse struct{ BulkUnprocessableJSONResponse }
+
+func (response CreateTimeEntries422JSONResponse) VisitCreateTimeEntriesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTimeEntryRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params DeleteTimeEntryParams
+}
+
+type DeleteTimeEntryResponseObject interface {
+	VisitDeleteTimeEntryResponse(w http.ResponseWriter) error
+}
+
+type DeleteTimeEntry204Response struct {
+}
+
+func (response DeleteTimeEntry204Response) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTimeEntry401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteTimeEntry401JSONResponse) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTimeEntry403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response DeleteTimeEntry403JSONResponse) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTimeEntry404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteTimeEntry404JSONResponse) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTimeEntry409JSONResponse struct{ ConflictJSONResponse }
+
+func (response DeleteTimeEntry409JSONResponse) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTimeEntry412JSONResponse struct{ PreconditionFailedJSONResponse }
+
+func (response DeleteTimeEntry412JSONResponse) VisitDeleteTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(412)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTimeEntryRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetTimeEntryResponseObject interface {
+	VisitGetTimeEntryResponse(w http.ResponseWriter) error
+}
+
+type GetTimeEntry200ResponseHeaders struct {
+	ETag string
+}
+
+type GetTimeEntry200JSONResponse struct {
+	Body    TimeEntry
+	Headers GetTimeEntry200ResponseHeaders
+}
+
+func (response GetTimeEntry200JSONResponse) VisitGetTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type GetTimeEntry401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetTimeEntry401JSONResponse) VisitGetTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetTimeEntry404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetTimeEntry404JSONResponse) VisitGetTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntryRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params UpdateTimeEntryParams
+	Body   *UpdateTimeEntryJSONRequestBody
+}
+
+type UpdateTimeEntryResponseObject interface {
+	VisitUpdateTimeEntryResponse(w http.ResponseWriter) error
+}
+
+type UpdateTimeEntry200ResponseHeaders struct {
+	ETag string
+}
+
+type UpdateTimeEntry200JSONResponse struct {
+	Body    TimeEntry
+	Headers UpdateTimeEntry200ResponseHeaders
+}
+
+func (response UpdateTimeEntry200JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("ETag", fmt.Sprint(response.Headers.ETag))
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response.Body)
+}
+
+type UpdateTimeEntry400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateTimeEntry400JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateTimeEntry401JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry403JSONResponse struct{ CSRFRejectedJSONResponse }
+
+func (response UpdateTimeEntry403JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateTimeEntry404JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateTimeEntry409JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry412JSONResponse struct{ PreconditionFailedJSONResponse }
+
+func (response UpdateTimeEntry412JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(412)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry422JSONResponse struct{ UnprocessableJSONResponse }
+
+func (response UpdateTimeEntry422JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTimeEntry428JSONResponse struct {
+	PreconditionRequiredJSONResponse
+}
+
+func (response UpdateTimeEntry428JSONResponse) VisitUpdateTimeEntryResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(428)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -762,6 +1640,24 @@ type StrictServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// Lançamentos da pessoa num intervalo
+	// (GET /time-entries)
+	ListTimeEntries(ctx context.Context, request ListTimeEntriesRequestObject) (ListTimeEntriesResponseObject, error)
+	// Cria um lançamento
+	// (POST /time-entries)
+	CreateTimeEntry(ctx context.Context, request CreateTimeEntryRequestObject) (CreateTimeEntryResponseObject, error)
+	// Cria vários lançamentos de uma vez
+	// (POST /time-entries/bulk)
+	CreateTimeEntries(ctx context.Context, request CreateTimeEntriesRequestObject) (CreateTimeEntriesResponseObject, error)
+	// Exclui um lançamento
+	// (DELETE /time-entries/{id})
+	DeleteTimeEntry(ctx context.Context, request DeleteTimeEntryRequestObject) (DeleteTimeEntryResponseObject, error)
+	// Um lançamento
+	// (GET /time-entries/{id})
+	GetTimeEntry(ctx context.Context, request GetTimeEntryRequestObject) (GetTimeEntryResponseObject, error)
+	// Altera um lançamento
+	// (PATCH /time-entries/{id})
+	UpdateTimeEntry(ctx context.Context, request UpdateTimeEntryRequestObject) (UpdateTimeEntryResponseObject, error)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -942,6 +1838,185 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListTimeEntries operation middleware
+func (sh *strictHandler) ListTimeEntries(w http.ResponseWriter, r *http.Request, params ListTimeEntriesParams) {
+	var request ListTimeEntriesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTimeEntries(ctx, request.(ListTimeEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTimeEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTimeEntriesResponseObject); ok {
+		if err := validResponse.VisitListTimeEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTimeEntry operation middleware
+func (sh *strictHandler) CreateTimeEntry(w http.ResponseWriter, r *http.Request, params CreateTimeEntryParams) {
+	var request CreateTimeEntryRequestObject
+
+	request.Params = params
+
+	var body CreateTimeEntryJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateTimeEntry(ctx, request.(CreateTimeEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTimeEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTimeEntryResponseObject); ok {
+		if err := validResponse.VisitCreateTimeEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTimeEntries operation middleware
+func (sh *strictHandler) CreateTimeEntries(w http.ResponseWriter, r *http.Request, params CreateTimeEntriesParams) {
+	var request CreateTimeEntriesRequestObject
+
+	request.Params = params
+
+	var body CreateTimeEntriesJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateTimeEntries(ctx, request.(CreateTimeEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTimeEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTimeEntriesResponseObject); ok {
+		if err := validResponse.VisitCreateTimeEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTimeEntry operation middleware
+func (sh *strictHandler) DeleteTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params DeleteTimeEntryParams) {
+	var request DeleteTimeEntryRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTimeEntry(ctx, request.(DeleteTimeEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTimeEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTimeEntryResponseObject); ok {
+		if err := validResponse.VisitDeleteTimeEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTimeEntry operation middleware
+func (sh *strictHandler) GetTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetTimeEntryRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetTimeEntry(ctx, request.(GetTimeEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTimeEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTimeEntryResponseObject); ok {
+		if err := validResponse.VisitGetTimeEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTimeEntry operation middleware
+func (sh *strictHandler) UpdateTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateTimeEntryParams) {
+	var request UpdateTimeEntryRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body UpdateTimeEntryJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateTimeEntry(ctx, request.(UpdateTimeEntryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTimeEntry")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTimeEntryResponseObject); ok {
+		if err := validResponse.VisitUpdateTimeEntryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetVersion operation middleware
 func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	var request GetVersionRequestObject
@@ -969,64 +2044,101 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

@@ -60,6 +60,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/time-entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lançamentos da pessoa num intervalo
+         * @description Devolve os blocos da pessoa logada que tocam o intervalo `[from, to)`,
+         *     em ordem de início, já com a issue ou a atividade de cada um. Um timer
+         *     rodando aparece com `endedAt` vazio. O intervalo vai até 62 dias.
+         *
+         */
+        get: operations["listTimeEntries"];
+        put?: never;
+        /**
+         * Cria um lançamento
+         * @description Cria um bloco numa issue do Jira (`jiraIssueKey`) ou numa atividade
+         *     interna (`activityId`), nunca nos dois. A issue precisa já estar na
+         *     cópia local do Jira (o seletor de issues a grava ao buscar).
+         *     Com `Idempotency-Key`, repetir a requisição devolve o mesmo lançamento
+         *     em vez de criar outro.
+         *
+         */
+        post: operations["createTimeEntry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entries/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cria vários lançamentos de uma vez
+         * @description Para copiar a semana anterior ou aceitar várias sugestões. É tudo ou
+         *     nada: se um item falhar, nenhum é criado e o erro traz o `index` do
+         *     item. Aceita `Idempotency-Key` como a criação de um só.
+         *
+         */
+        post: operations["createTimeEntries"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/time-entries/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** Um lançamento */
+        get: operations["getTimeEntry"];
+        put?: never;
+        post?: never;
+        /**
+         * Exclui um lançamento
+         * @description `If-Match` é opcional aqui; quando vem, a exclusão só acontece se a
+         *     versão ainda for a mesma.
+         *
+         */
+        delete: operations["deleteTimeEntry"];
+        options?: never;
+        head?: never;
+        /**
+         * Altera um lançamento
+         * @description Muda horário, descrição ou alvo (arrastar, redimensionar, trocar a
+         *     issue). Só os campos enviados mudam; mandar `jiraIssueKey` troca o
+         *     alvo para a issue e mandar `activityId` troca para a atividade.
+         *
+         *     Exige `If-Match` com o `ETag` (a versão) lido antes: sem ele a
+         *     resposta é 428, e com uma versão velha é 412 (outra aba alterou o
+         *     bloco). O timer rodando não pode ser parado por aqui.
+         *
+         */
+        patch: operations["updateTimeEntry"];
+        trace?: never;
+    };
     "/integrations/jira": {
         parameters: {
             query?: never;
@@ -279,8 +370,178 @@ export interface components {
             code: string;
             message: string;
         };
+        BulkError: {
+            code: string;
+            message: string;
+            /** @description Posição (a partir de 0) do item que falhou, quando o erro é de um item. */
+            index?: number;
+        };
+        /** @description Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois. */
+        TimeEntry: {
+            /** Format: uuid */
+            id: string;
+            jiraIssue?: components["schemas"]["TimeEntryIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * Format: date-time
+             * @description Vazio enquanto o timer está rodando.
+             */
+            endedAt: string | null;
+            /** @description Duração em minutos inteiros; vazia com o timer rodando. */
+            durationMin: number | null;
+            description: string;
+            source: components["schemas"]["TimeEntrySource"];
+            status: components["schemas"]["TimeEntryStatus"];
+            /** @description Sobe a cada alteração; é o valor do ETag. */
+            version: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TimeEntryIssue: {
+            /** @example PROJ-123 */
+            key: string;
+            summary: string;
+            /** @example PROJ */
+            projectKey: string;
+        };
+        TimeEntryActivity: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @enum {string} */
+        TimeEntrySource: "manual" | "calendar" | "timer";
+        /** @enum {string} */
+        TimeEntryStatus: "draft" | "submitted" | "approved";
+        TimeEntryList: {
+            items: components["schemas"]["TimeEntry"][];
+        };
+        /** @description Informe `jiraIssueKey` ou `activityId`, só um dos dois. O bloco dura até 24 h. */
+        NewTimeEntry: {
+            /** @example PROJ-123 */
+            jiraIssueKey?: string;
+            /** Format: uuid */
+            activityId?: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            description?: string;
+        };
+        NewTimeEntries: {
+            items: components["schemas"]["NewTimeEntry"][];
+        };
+        /** @description Só os campos enviados mudam. `jiraIssueKey` e `activityId` não podem vir juntos. */
+        TimeEntryPatch: {
+            jiraIssueKey?: string;
+            /** Format: uuid */
+            activityId?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** Format: date-time */
+            endedAt?: string;
+            description?: string;
+        };
     };
     responses: {
+        /** @description Pedido inválido (campo faltando, horário fora de ordem) */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Não existe, ou não é da pessoa logada */
+        NotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description `overlap`: o bloco se sobrepõe a outro da pessoa (ou começa depois de
+         *     um timer rodando). `locked`: o lançamento já foi aprovado.
+         *      */
+        Conflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description `jira_issue_unknown`, `activity_unknown`, `activity_inactive`, ou
+         *     `idempotency_key_reused` (a chave já foi usada com outro pedido).
+         *      */
+        Unprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description `version_mismatch`: o lançamento mudou desde a versão do `If-Match` */
+        PreconditionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description `if_match_required`: mande `If-Match` com o ETag atual */
+        PreconditionRequired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Algum item é inválido */
+        BulkBadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkError"];
+            };
+        };
+        /** @description Algum item se sobrepõe a um lançamento existente ou a outro item */
+        BulkConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkError"];
+            };
+        };
+        /** @description Algum item aponta para issue ou atividade desconhecida, ou a chave de idempotência foi reusada */
+        BulkUnprocessable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkError"];
+            };
+        };
+        /** @description `csrf`: falta o cabeçalho `X-CSRF-Token` com o token da sessão */
+        CSRFRejected: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Sem sessão válida (faça login de novo) */
         Unauthenticated: {
             headers: {
@@ -291,9 +552,23 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+         *     o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+         *     resposta da primeira vez; com outro corpo, 422.
+         *      */
+        IdempotencyKey: string;
+        /** @description ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração. */
+        IfMatch: string;
+    };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /**
+         * @description Versão do lançamento, para mandar de volta em `If-Match`.
+         * @example "3"
+         */
+        ETag: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -366,6 +641,195 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    listTimeEntries: {
+        parameters: {
+            query: {
+                /** @example 2026-11-30T03:00:00Z */
+                from: string;
+                /** @example 2026-12-07T03:00:00Z */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lançamentos do intervalo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    createTimeEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+                 *     o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+                 *     resposta da primeira vez; com outro corpo, 422.
+                 *      */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTimeEntry"];
+            };
+        };
+        responses: {
+            /** @description Lançamento criado */
+            201: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    createTimeEntries: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
+                 *     o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
+                 *     resposta da primeira vez; com outro corpo, 422.
+                 *      */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTimeEntries"];
+            };
+        };
+        responses: {
+            /** @description Lançamentos criados, na ordem do pedido */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntryList"];
+                };
+            };
+            400: components["responses"]["BulkBadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            409: components["responses"]["BulkConflict"];
+            422: components["responses"]["BulkUnprocessable"];
+        };
+    };
+    getTimeEntry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description O lançamento */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteTimeEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lançamento excluído */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+        };
+    };
+    updateTimeEntry: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeEntryPatch"];
+            };
+        };
+        responses: {
+            /** @description Lançamento alterado */
+            200: {
+                headers: {
+                    ETag: components["headers"]["ETag"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeEntry"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            422: components["responses"]["Unprocessable"];
+            428: components["responses"]["PreconditionRequired"];
         };
     };
     getJiraConnection: {
