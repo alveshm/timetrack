@@ -74,6 +74,12 @@ func (c *clock) Advance(d time.Duration) {
 
 func newApp(t *testing.T) *app {
 	t.Helper()
+	return newAppWithJira(t, nil)
+}
+
+// newAppWithJira é newApp com uma integração do Jira (nil: sem Jira).
+func newAppWithJira(t *testing.T, j api.JiraIntegration) *app {
+	t.Helper()
 	pool := testdb.New(t)
 	logger := testdb.Logger()
 	cfg := config.Auth{
@@ -90,7 +96,7 @@ func newApp(t *testing.T) *app {
 	go a.hub.Run(hubCtx)
 	a.srv = httptest.NewServer(httpserver.New(logger,
 		api.NewServer(pool, db.New(pool), true,
-			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)),
+			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)).WithJira(j),
 		auth.New(cfg, pool, logger)))
 	t.Cleanup(func() {
 		stopHub()

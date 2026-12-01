@@ -17,6 +17,9 @@ type JiraIntegration interface {
 	Disconnect(ctx context.Context, p auth.Principal) error
 	// Picker monta o seletor de issues (M08).
 	Picker(ctx context.Context, p auth.Principal, q string, limit int) (jira.PickerResult, error)
+	// CreatableProjects e CreateIssue criam issues pelo sistema (M12).
+	CreatableProjects(ctx context.Context, p auth.Principal, q string) ([]jira.Project, error)
+	CreateIssue(ctx context.Context, p auth.Principal, n jira.NewIssue) (jira.Created, error)
 }
 
 // WithJira liga a integração com o Jira aos handlers.

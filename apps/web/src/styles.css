@@ -592,3 +592,58 @@ tr.inactive td:not(.actions) {
 .report-table[aria-busy="true"] {
   opacity: 0.6;
 }
+
+/* Criar issue no Jira pelo seletor (M12) */
+.issue-create-option {
+  display: block;
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+}
+
+.issue-create {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.issue-create h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.issue-create label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.issue-create textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  resize: vertical;
+}
+
+.issue-create-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.issue-create-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.issue-create .login-error p {
+  margin: 0;
+}

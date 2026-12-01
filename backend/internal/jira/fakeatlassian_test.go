@@ -37,6 +37,10 @@ type fakeAtlassian struct {
 	jqls    []string
 	jiraErr int            // as próximas N chamadas de issues respondem 500
 	gets    map[string]int // GET /issue/{key} por chave
+
+	// Projetos onde se cria issues (fakecreate_test.go).
+	projects map[string]*fakeProject
+	created  []map[string]any // corpos de POST /issue, em ordem
 }
 
 func newFakeAtlassian(t *testing.T) *fakeAtlassian {
@@ -81,6 +85,7 @@ func newFakeAtlassian(t *testing.T) *fakeAtlassian {
 		writeJSON(w, http.StatusOK, map[string]any{"accountId": account, "displayName": "Nome " + account, "active": true})
 	}))
 	f.issueRoutes(mux)
+	f.createRoutes(mux)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f

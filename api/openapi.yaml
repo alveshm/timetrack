@@ -605,6 +605,105 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /jira/projects:
+    get:
+      operationId: listJiraProjects
+      tags: [issues]
+      summary: Projetos onde a pessoa pode criar issues
+      description: |
+        Lista, com a conta Jira da pessoa, os projetos onde ela pode criar
+        issues e os tipos de cada um (sem subtarefas, que precisam de uma
+        issue-pai). Traz até 50 projetos por nome; com mais que isso, use `q`.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Filtra pelo nome ou pela chave do projeto.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: Projetos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraProjectList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: |
+            O Jira não está pronto para a pessoa: `jira_not_configured`,
+            `jira_not_connected` ou `jira_needs_reauth`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: O Jira não respondeu ou respondeu com erro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /jira/issues:
+    post:
+      operationId: createJiraIssue
+      tags: [issues]
+      summary: Criar issue no Jira
+      description: |
+        Cria a issue no Jira com a conta da própria pessoa (ela fica como
+        relatora e, com `assignToMe`, como responsável) e grava a issue na
+        cópia local, para os lançamentos apontarem para ela. Com
+        `startTimer`, já dá play no timer na issue criada.
+
+        Antes de criar, confere os campos obrigatórios do tipo no projeto. Se
+        houver campo obrigatório que o formulário não tem (campo
+        customizado), nada é criado e a resposta 422 traz `createUrl`, que
+        abre a criação no próprio Jira com projeto, tipo e resumo preenchidos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/JiraIssueCreate"
+      responses:
+        "201":
+          description: Issue criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraIssueCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          description: |
+            O Jira não está pronto para a pessoa: `jira_not_configured`,
+            `jira_not_connected` ou `jira_needs_reauth`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: |
+            Nada foi criado. `jira_project_unknown`: o projeto ou o tipo não
+            existe, ou a pessoa não pode criar issues nele.
+            `jira_required_fields`: o projeto exige campos que o formulário não
+            tem (`fields` e `createUrl`). `jira_rejected`: o Jira recusou a
+            issue (`jiraMessages` traz as mensagens dele).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraCreateError"
+        "502":
+          description: O Jira não respondeu ou respondeu com erro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /activities:
     get:
       operationId: listActivities
@@ -1332,6 +1431,104 @@ components:
           type: string
           description: Link da issue no Jira.
           example: https://empresa.atlassian.net/browse/PROJ-123
+    JiraProjectList:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/JiraProject"
+    JiraProject:
+      type: object
+      required: [id, key, name, issueTypes]
+      properties:
+        id:
+          type: string
+          example: "10100"
+        key:
+          type: string
+          example: PROJ
+        name:
+          type: string
+        issueTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/JiraIssueType"
+    JiraIssueType:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          example: "10001"
+        name:
+          type: string
+          example: Tarefa
+    JiraIssueCreate:
+      type: object
+      required: [projectKey, issueTypeId, summary]
+      properties:
+        projectKey:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: PROJ
+        issueTypeId:
+          type: string
+          minLength: 1
+          maxLength: 50
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Uma linha só.
+        description:
+          type: string
+          maxLength: 10000
+          description: Texto simples; cada linha vira um parágrafo no Jira.
+        assignToMe:
+          type: boolean
+          default: true
+        startTimer:
+          type: boolean
+          default: false
+          description: Dá play no timer na issue criada.
+    JiraIssueCreated:
+      type: object
+      required: [issue, assigned]
+      properties:
+        issue:
+          $ref: "#/components/schemas/JiraIssue"
+        assigned:
+          type: boolean
+          description: |
+            A issue ficou atribuída à pessoa. Fica false quando ela não pediu,
+            ou quando o Jira não deixou (sem permissão de atribuir no projeto).
+        timer:
+          $ref: "#/components/schemas/TimerState"
+        timerError:
+          $ref: "#/components/schemas/Error"
+    JiraCreateError:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        fields:
+          type: array
+          description: Nomes dos campos obrigatórios que o formulário não tem.
+          items:
+            type: string
+        createUrl:
+          type: string
+          description: Link da criação no Jira, com projeto, tipo e resumo preenchidos.
+        jiraMessages:
+          type: array
+          items:
+            type: string
     JiraStatusCategory:
       type: string
       description: "`new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída)."
