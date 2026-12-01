@@ -1,11 +1,13 @@
 import type { ApiClient } from "@timetrack/api-client";
 import { useEffect, useState } from "react";
+import { AdminPage } from "./admin/AdminPage";
 import { api as defaultApi } from "./api/client";
 import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
 import { IssuePickerCard } from "./issues/IssuePickerCard";
+import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 
 /** Lê e tira da URL o `?login_error=` que a API manda quando o login falha. */
@@ -23,6 +25,7 @@ function useLoginError() {
 export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImpl?: typeof fetch }) {
   const session = useSession(api);
   const loginError = useLoginError();
+  const path = usePath();
 
   let content;
   if (session.isPending) {
@@ -35,7 +38,9 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
     );
   } else if (!session.data) {
     const returnTo = window.location.pathname + window.location.search;
-    content = <LoginPage error={loginError} returnTo={returnTo} />;
+    content = <LoginPage error={loginError} returnTo={returnTo} fetchImpl={fetchImpl} />;
+  } else if (path.startsWith("/admin")) {
+    content = <AdminPage api={api} me={session.data} />;
   } else {
     content = (
       <>
@@ -55,6 +60,16 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
         </div>
         {session.data && <UserMenu me={session.data} fetchImpl={fetchImpl} />}
       </header>
+      {session.data?.role === "admin" && (
+        <nav className="app-nav" aria-label="Principal">
+          <a href="/" aria-current={path.startsWith("/admin") ? undefined : "page"} onClick={linkHandler("/")}>
+            Início
+          </a>
+          <a href="/admin" aria-current={path.startsWith("/admin") ? "page" : undefined} onClick={linkHandler("/admin")}>
+            Administração
+          </a>
+        </nav>
+      )}
       <main>{content}</main>
     </div>
   );

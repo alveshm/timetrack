@@ -77,6 +77,35 @@ const (
 	Submitted TimeEntryStatus = "submitted"
 )
 
+// Activity defines model for Activity.
+type Activity struct {
+	// Active Atividade desativada some da escolha de quem lança.
+	Active bool `json:"active"`
+
+	// Billable Se as horas nessa atividade podem ser cobradas de cliente.
+	Billable bool               `json:"billable"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+}
+
+// ActivityCreate defines model for ActivityCreate.
+type ActivityCreate struct {
+	Billable *bool  `json:"billable,omitempty"`
+	Name     string `json:"name"`
+}
+
+// ActivityList defines model for ActivityList.
+type ActivityList struct {
+	Items []Activity `json:"items"`
+}
+
+// ActivityUpdate Só os campos enviados mudam.
+type ActivityUpdate struct {
+	Active   *bool   `json:"active,omitempty"`
+	Billable *bool   `json:"billable,omitempty"`
+	Name     *string `json:"name,omitempty"`
+}
+
 // BulkError defines model for BulkError.
 type BulkError struct {
 	Code string `json:"code"`
@@ -234,6 +263,36 @@ type OrganizationRef struct {
 // Role defines model for Role.
 type Role string
 
+// Team defines model for Team.
+type Team struct {
+	Id      openapi_types.UUID `json:"id"`
+	Members []TeamMember       `json:"members"`
+	Name    string             `json:"name"`
+}
+
+// TeamInput defines model for TeamInput.
+type TeamInput struct {
+	Name string `json:"name"`
+}
+
+// TeamList defines model for TeamList.
+type TeamList struct {
+	Items []Team `json:"items"`
+}
+
+// TeamMember defines model for TeamMember.
+type TeamMember struct {
+	Email     string             `json:"email"`
+	IsManager bool               `json:"isManager"`
+	Name      string             `json:"name"`
+	UserId    openapi_types.UUID `json:"userId"`
+}
+
+// TeamMemberInput defines model for TeamMemberInput.
+type TeamMemberInput struct {
+	IsManager bool `json:"isManager"`
+}
+
 // TimeEntry Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois.
 type TimeEntry struct {
 	Activity    *TimeEntryActivity `json:"activity,omitempty"`
@@ -289,17 +348,49 @@ type TimeEntrySource string
 // TimeEntryStatus defines model for TimeEntryStatus.
 type TimeEntryStatus string
 
+// User defines model for User.
+type User struct {
+	Active   bool               `json:"active"`
+	Email    string             `json:"email"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	Role     Role               `json:"role"`
+	Timezone string             `json:"timezone"`
+}
+
+// UserList defines model for UserList.
+type UserList struct {
+	Items []User `json:"items"`
+}
+
+// UserUpdate Só os campos enviados mudam.
+type UserUpdate struct {
+	Active   *bool   `json:"active,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Role     *Role   `json:"role,omitempty"`
+	Timezone *string `json:"timezone,omitempty"`
+}
+
 // Version defines model for Version.
 type Version struct {
 	Commit  string `json:"commit"`
 	Version string `json:"version"`
 }
 
+// ActivityId defines model for ActivityId.
+type ActivityId = openapi_types.UUID
+
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
 // IfMatch defines model for IfMatch.
 type IfMatch = string
+
+// TeamId defines model for TeamId.
+type TeamId = openapi_types.UUID
+
+// UserId defines model for UserId.
+type UserId = openapi_types.UUID
 
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
@@ -319,6 +410,9 @@ type CSRFRejected = Error
 // Conflict defines model for Conflict.
 type Conflict = Error
 
+// Forbidden defines model for Forbidden.
+type Forbidden = Error
+
 // NotFound defines model for NotFound.
 type NotFound = Error
 
@@ -333,6 +427,11 @@ type Unauthenticated = Error
 
 // Unprocessable defines model for Unprocessable.
 type Unprocessable = Error
+
+// ListActivitiesParams defines parameters for ListActivities.
+type ListActivitiesParams struct {
+	IncludeInactive *bool `form:"includeInactive,omitempty" json:"includeInactive,omitempty"`
+}
 
 // PickJiraIssuesParams defines parameters for PickJiraIssues.
 type PickJiraIssuesParams struct {
@@ -377,6 +476,21 @@ type UpdateTimeEntryParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// CreateActivityJSONRequestBody defines body for CreateActivity for application/json ContentType.
+type CreateActivityJSONRequestBody = ActivityCreate
+
+// UpdateActivityJSONRequestBody defines body for UpdateActivity for application/json ContentType.
+type UpdateActivityJSONRequestBody = ActivityUpdate
+
+// CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
+type CreateTeamJSONRequestBody = TeamInput
+
+// UpdateTeamJSONRequestBody defines body for UpdateTeam for application/json ContentType.
+type UpdateTeamJSONRequestBody = TeamInput
+
+// PutTeamMemberJSONRequestBody defines body for PutTeamMember for application/json ContentType.
+type PutTeamMemberJSONRequestBody = TeamMemberInput
+
 // CreateTimeEntryJSONRequestBody defines body for CreateTimeEntry for application/json ContentType.
 type CreateTimeEntryJSONRequestBody = NewTimeEntry
 
@@ -386,8 +500,20 @@ type CreateTimeEntriesJSONRequestBody = NewTimeEntries
 // UpdateTimeEntryJSONRequestBody defines body for UpdateTimeEntry for application/json ContentType.
 type UpdateTimeEntryJSONRequestBody = TimeEntryPatch
 
+// UpdateUserJSONRequestBody defines body for UpdateUser for application/json ContentType.
+type UpdateUserJSONRequestBody = UserUpdate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// Atividades internas da organização
+	// (GET /activities)
+	ListActivities(w http.ResponseWriter, r *http.Request, params ListActivitiesParams)
+	// Cadastra uma atividade interna (admin)
+	// (POST /activities)
+	CreateActivity(w http.ResponseWriter, r *http.Request)
+	// Altera, desativa ou reativa uma atividade (admin)
+	// (PATCH /activities/{activityId})
+	UpdateActivity(w http.ResponseWriter, r *http.Request, activityId ActivityId)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -406,6 +532,24 @@ type ServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// Equipes da organização, com membros (admin)
+	// (GET /teams)
+	ListTeams(w http.ResponseWriter, r *http.Request)
+	// Cria uma equipe (admin)
+	// (POST /teams)
+	CreateTeam(w http.ResponseWriter, r *http.Request)
+	// Apaga uma equipe e os vínculos dela (admin)
+	// (DELETE /teams/{teamId})
+	DeleteTeam(w http.ResponseWriter, r *http.Request, teamId TeamId)
+	// Renomeia uma equipe (admin)
+	// (PATCH /teams/{teamId})
+	UpdateTeam(w http.ResponseWriter, r *http.Request, teamId TeamId)
+	// Tira uma pessoa da equipe (admin)
+	// (DELETE /teams/{teamId}/members/{userId})
+	DeleteTeamMember(w http.ResponseWriter, r *http.Request, teamId TeamId, userId UserId)
+	// Põe uma pessoa na equipe, ou muda se ela é gestora dela (admin)
+	// (PUT /teams/{teamId}/members/{userId})
+	PutTeamMember(w http.ResponseWriter, r *http.Request, teamId TeamId, userId UserId)
 	// Lançamentos da pessoa num intervalo
 	// (GET /time-entries)
 	ListTimeEntries(w http.ResponseWriter, r *http.Request, params ListTimeEntriesParams)
@@ -424,6 +568,12 @@ type ServerInterface interface {
 	// Altera um lançamento
 	// (PATCH /time-entries/{id})
 	UpdateTimeEntry(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params UpdateTimeEntryParams)
+	// Pessoas da organização (admin)
+	// (GET /users)
+	ListUsers(w http.ResponseWriter, r *http.Request)
+	// Altera papel, fuso, nome ou situação de uma pessoa (admin)
+	// (PATCH /users/{userId})
+	UpdateUser(w http.ResponseWriter, r *http.Request, userId UserId)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -437,6 +587,90 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ListActivities operation middleware
+func (siw *ServerInterfaceWrapper) ListActivities(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListActivitiesParams
+
+	// ------------- Optional query parameter "includeInactive" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "includeInactive", r.URL.Query(), &params.IncludeInactive)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "includeInactive", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListActivities(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateActivity operation middleware
+func (siw *ServerInterfaceWrapper) CreateActivity(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateActivity(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateActivity operation middleware
+func (siw *ServerInterfaceWrapper) UpdateActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "activityId" -------------
+	var activityId ActivityId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "activityId", r.PathValue("activityId"), &activityId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "activityId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateActivity(w, r, activityId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
@@ -564,6 +798,188 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListTeams operation middleware
+func (siw *ServerInterfaceWrapper) ListTeams(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTeams(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTeam operation middleware
+func (siw *ServerInterfaceWrapper) CreateTeam(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTeam(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTeam operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId TeamId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", r.PathValue("teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTeam(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateTeam operation middleware
+func (siw *ServerInterfaceWrapper) UpdateTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId TeamId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", r.PathValue("teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateTeam(w, r, teamId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTeamMember operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTeamMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId TeamId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", r.PathValue("teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTeamMember(w, r, teamId, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutTeamMember operation middleware
+func (siw *ServerInterfaceWrapper) PutTeamMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "teamId" -------------
+	var teamId TeamId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "teamId", r.PathValue("teamId"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "teamId", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutTeamMember(w, r, teamId, userId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -861,6 +1277,57 @@ func (siw *ServerInterfaceWrapper) UpdateTimeEntry(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateUser operation middleware
+func (siw *ServerInterfaceWrapper) UpdateUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "userId" -------------
+	var userId UserId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "userId", r.PathValue("userId"), &userId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "userId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateUser(w, r, userId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetVersion operation middleware
 func (siw *ServerInterfaceWrapper) GetVersion(w http.ResponseWriter, r *http.Request) {
 
@@ -995,18 +1462,29 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc("GET "+options.BaseURL+"/activities", wrapper.ListActivities)
+	m.HandleFunc("POST "+options.BaseURL+"/activities", wrapper.CreateActivity)
+	m.HandleFunc("PATCH "+options.BaseURL+"/activities/{activityId}", wrapper.UpdateActivity)
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/jira", wrapper.DeleteJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira", wrapper.GetJiraConnection)
 	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/jira/issues/picker", wrapper.PickJiraIssues)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc("GET "+options.BaseURL+"/teams", wrapper.ListTeams)
+	m.HandleFunc("POST "+options.BaseURL+"/teams", wrapper.CreateTeam)
+	m.HandleFunc("DELETE "+options.BaseURL+"/teams/{teamId}", wrapper.DeleteTeam)
+	m.HandleFunc("PATCH "+options.BaseURL+"/teams/{teamId}", wrapper.UpdateTeam)
+	m.HandleFunc("DELETE "+options.BaseURL+"/teams/{teamId}/members/{userId}", wrapper.DeleteTeamMember)
+	m.HandleFunc("PUT "+options.BaseURL+"/teams/{teamId}/members/{userId}", wrapper.PutTeamMember)
 	m.HandleFunc("GET "+options.BaseURL+"/time-entries", wrapper.ListTimeEntries)
 	m.HandleFunc("POST "+options.BaseURL+"/time-entries", wrapper.CreateTimeEntry)
 	m.HandleFunc("POST "+options.BaseURL+"/time-entries/bulk", wrapper.CreateTimeEntries)
 	m.HandleFunc("DELETE "+options.BaseURL+"/time-entries/{id}", wrapper.DeleteTimeEntry)
 	m.HandleFunc("GET "+options.BaseURL+"/time-entries/{id}", wrapper.GetTimeEntry)
 	m.HandleFunc("PATCH "+options.BaseURL+"/time-entries/{id}", wrapper.UpdateTimeEntry)
+	m.HandleFunc("GET "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc("PATCH "+options.BaseURL+"/users/{userId}", wrapper.UpdateUser)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
 
 	return m
@@ -1024,6 +1502,8 @@ type CSRFRejectedJSONResponse Error
 
 type ConflictJSONResponse Error
 
+type ForbiddenJSONResponse Error
+
 type NotFoundJSONResponse Error
 
 type PreconditionFailedJSONResponse Error
@@ -1033,6 +1513,157 @@ type PreconditionRequiredJSONResponse Error
 type UnauthenticatedJSONResponse Error
 
 type UnprocessableJSONResponse Error
+
+type ListActivitiesRequestObject struct {
+	Params ListActivitiesParams
+}
+
+type ListActivitiesResponseObject interface {
+	VisitListActivitiesResponse(w http.ResponseWriter) error
+}
+
+type ListActivities200JSONResponse ActivityList
+
+func (response ListActivities200JSONResponse) VisitListActivitiesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListActivities401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListActivities401JSONResponse) VisitListActivitiesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListActivities403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListActivities403JSONResponse) VisitListActivitiesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateActivityRequestObject struct {
+	Body *CreateActivityJSONRequestBody
+}
+
+type CreateActivityResponseObject interface {
+	VisitCreateActivityResponse(w http.ResponseWriter) error
+}
+
+type CreateActivity201JSONResponse Activity
+
+func (response CreateActivity201JSONResponse) VisitCreateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateActivity400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateActivity400JSONResponse) VisitCreateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateActivity401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateActivity401JSONResponse) VisitCreateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateActivity403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateActivity403JSONResponse) VisitCreateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateActivity409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateActivity409JSONResponse) VisitCreateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivityRequestObject struct {
+	ActivityId ActivityId `json:"activityId"`
+	Body       *UpdateActivityJSONRequestBody
+}
+
+type UpdateActivityResponseObject interface {
+	VisitUpdateActivityResponse(w http.ResponseWriter) error
+}
+
+type UpdateActivity200JSONResponse Activity
+
+func (response UpdateActivity200JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivity400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateActivity400JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivity401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateActivity401JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivity403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateActivity403JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivity404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateActivity404JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateActivity409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateActivity409JSONResponse) VisitUpdateActivityResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
 
 type GetHealthRequestObject struct {
 }
@@ -1225,6 +1856,290 @@ type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
 func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeamsRequestObject struct {
+}
+
+type ListTeamsResponseObject interface {
+	VisitListTeamsResponse(w http.ResponseWriter) error
+}
+
+type ListTeams200JSONResponse TeamList
+
+func (response ListTeams200JSONResponse) VisitListTeamsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeams401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListTeams401JSONResponse) VisitListTeamsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListTeams403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListTeams403JSONResponse) VisitListTeamsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTeamRequestObject struct {
+	Body *CreateTeamJSONRequestBody
+}
+
+type CreateTeamResponseObject interface {
+	VisitCreateTeamResponse(w http.ResponseWriter) error
+}
+
+type CreateTeam201JSONResponse Team
+
+func (response CreateTeam201JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTeam400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateTeam400JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTeam401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateTeam401JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTeam403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateTeam403JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type CreateTeam409JSONResponse struct{ ConflictJSONResponse }
+
+func (response CreateTeam409JSONResponse) VisitCreateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeamRequestObject struct {
+	TeamId TeamId `json:"teamId"`
+}
+
+type DeleteTeamResponseObject interface {
+	VisitDeleteTeamResponse(w http.ResponseWriter) error
+}
+
+type DeleteTeam204Response struct {
+}
+
+func (response DeleteTeam204Response) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTeam401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteTeam401JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeam403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteTeam403JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeam404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteTeam404JSONResponse) VisitDeleteTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeamRequestObject struct {
+	TeamId TeamId `json:"teamId"`
+	Body   *UpdateTeamJSONRequestBody
+}
+
+type UpdateTeamResponseObject interface {
+	VisitUpdateTeamResponse(w http.ResponseWriter) error
+}
+
+type UpdateTeam200JSONResponse Team
+
+func (response UpdateTeam200JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeam400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateTeam400JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeam401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateTeam401JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeam403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateTeam403JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeam404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateTeam404JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateTeam409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateTeam409JSONResponse) VisitUpdateTeamResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeamMemberRequestObject struct {
+	TeamId TeamId `json:"teamId"`
+	UserId UserId `json:"userId"`
+}
+
+type DeleteTeamMemberResponseObject interface {
+	VisitDeleteTeamMemberResponse(w http.ResponseWriter) error
+}
+
+type DeleteTeamMember200JSONResponse Team
+
+func (response DeleteTeamMember200JSONResponse) VisitDeleteTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeamMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteTeamMember401JSONResponse) VisitDeleteTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeamMember403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response DeleteTeamMember403JSONResponse) VisitDeleteTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteTeamMember404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DeleteTeamMember404JSONResponse) VisitDeleteTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PutTeamMemberRequestObject struct {
+	TeamId TeamId `json:"teamId"`
+	UserId UserId `json:"userId"`
+	Body   *PutTeamMemberJSONRequestBody
+}
+
+type PutTeamMemberResponseObject interface {
+	VisitPutTeamMemberResponse(w http.ResponseWriter) error
+}
+
+type PutTeamMember200JSONResponse Team
+
+func (response PutTeamMember200JSONResponse) VisitPutTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PutTeamMember401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PutTeamMember401JSONResponse) VisitPutTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PutTeamMember403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PutTeamMember403JSONResponse) VisitPutTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PutTeamMember404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PutTeamMember404JSONResponse) VisitPutTeamMemberResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -1604,6 +2519,103 @@ func (response UpdateTimeEntry428JSONResponse) VisitUpdateTimeEntryResponse(w ht
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListUsersRequestObject struct {
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse UserList
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListUsers401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListUsers401JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListUsers403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListUsers403JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUserRequestObject struct {
+	UserId UserId `json:"userId"`
+	Body   *UpdateUserJSONRequestBody
+}
+
+type UpdateUserResponseObject interface {
+	VisitUpdateUserResponse(w http.ResponseWriter) error
+}
+
+type UpdateUser200JSONResponse User
+
+func (response UpdateUser200JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUser400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateUser400JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUser401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateUser401JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUser403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateUser403JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUser404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response UpdateUser404JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type UpdateUser409JSONResponse struct{ ConflictJSONResponse }
+
+func (response UpdateUser409JSONResponse) VisitUpdateUserResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -1622,6 +2634,15 @@ func (response GetVersion200JSONResponse) VisitGetVersionResponse(w http.Respons
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// Atividades internas da organização
+	// (GET /activities)
+	ListActivities(ctx context.Context, request ListActivitiesRequestObject) (ListActivitiesResponseObject, error)
+	// Cadastra uma atividade interna (admin)
+	// (POST /activities)
+	CreateActivity(ctx context.Context, request CreateActivityRequestObject) (CreateActivityResponseObject, error)
+	// Altera, desativa ou reativa uma atividade (admin)
+	// (PATCH /activities/{activityId})
+	UpdateActivity(ctx context.Context, request UpdateActivityRequestObject) (UpdateActivityResponseObject, error)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -1640,6 +2661,24 @@ type StrictServerInterface interface {
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// Equipes da organização, com membros (admin)
+	// (GET /teams)
+	ListTeams(ctx context.Context, request ListTeamsRequestObject) (ListTeamsResponseObject, error)
+	// Cria uma equipe (admin)
+	// (POST /teams)
+	CreateTeam(ctx context.Context, request CreateTeamRequestObject) (CreateTeamResponseObject, error)
+	// Apaga uma equipe e os vínculos dela (admin)
+	// (DELETE /teams/{teamId})
+	DeleteTeam(ctx context.Context, request DeleteTeamRequestObject) (DeleteTeamResponseObject, error)
+	// Renomeia uma equipe (admin)
+	// (PATCH /teams/{teamId})
+	UpdateTeam(ctx context.Context, request UpdateTeamRequestObject) (UpdateTeamResponseObject, error)
+	// Tira uma pessoa da equipe (admin)
+	// (DELETE /teams/{teamId}/members/{userId})
+	DeleteTeamMember(ctx context.Context, request DeleteTeamMemberRequestObject) (DeleteTeamMemberResponseObject, error)
+	// Põe uma pessoa na equipe, ou muda se ela é gestora dela (admin)
+	// (PUT /teams/{teamId}/members/{userId})
+	PutTeamMember(ctx context.Context, request PutTeamMemberRequestObject) (PutTeamMemberResponseObject, error)
 	// Lançamentos da pessoa num intervalo
 	// (GET /time-entries)
 	ListTimeEntries(ctx context.Context, request ListTimeEntriesRequestObject) (ListTimeEntriesResponseObject, error)
@@ -1658,6 +2697,12 @@ type StrictServerInterface interface {
 	// Altera um lançamento
 	// (PATCH /time-entries/{id})
 	UpdateTimeEntry(ctx context.Context, request UpdateTimeEntryRequestObject) (UpdateTimeEntryResponseObject, error)
+	// Pessoas da organização (admin)
+	// (GET /users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// Altera papel, fuso, nome ou situação de uma pessoa (admin)
+	// (PATCH /users/{userId})
+	UpdateUser(ctx context.Context, request UpdateUserRequestObject) (UpdateUserResponseObject, error)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -1690,6 +2735,96 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// ListActivities operation middleware
+func (sh *strictHandler) ListActivities(w http.ResponseWriter, r *http.Request, params ListActivitiesParams) {
+	var request ListActivitiesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListActivities(ctx, request.(ListActivitiesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListActivities")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListActivitiesResponseObject); ok {
+		if err := validResponse.VisitListActivitiesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateActivity operation middleware
+func (sh *strictHandler) CreateActivity(w http.ResponseWriter, r *http.Request) {
+	var request CreateActivityRequestObject
+
+	var body CreateActivityJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateActivity(ctx, request.(CreateActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateActivityResponseObject); ok {
+		if err := validResponse.VisitCreateActivityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateActivity operation middleware
+func (sh *strictHandler) UpdateActivity(w http.ResponseWriter, r *http.Request, activityId ActivityId) {
+	var request UpdateActivityRequestObject
+
+	request.ActivityId = activityId
+
+	var body UpdateActivityJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateActivity(ctx, request.(UpdateActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateActivityResponseObject); ok {
+		if err := validResponse.VisitUpdateActivityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetHealth operation middleware
@@ -1831,6 +2966,181 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTeams operation middleware
+func (sh *strictHandler) ListTeams(w http.ResponseWriter, r *http.Request) {
+	var request ListTeamsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListTeams(ctx, request.(ListTeamsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTeams")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTeamsResponseObject); ok {
+		if err := validResponse.VisitListTeamsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTeam operation middleware
+func (sh *strictHandler) CreateTeam(w http.ResponseWriter, r *http.Request) {
+	var request CreateTeamRequestObject
+
+	var body CreateTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateTeam(ctx, request.(CreateTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTeamResponseObject); ok {
+		if err := validResponse.VisitCreateTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTeam operation middleware
+func (sh *strictHandler) DeleteTeam(w http.ResponseWriter, r *http.Request, teamId TeamId) {
+	var request DeleteTeamRequestObject
+
+	request.TeamId = teamId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTeam(ctx, request.(DeleteTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTeamResponseObject); ok {
+		if err := validResponse.VisitDeleteTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateTeam operation middleware
+func (sh *strictHandler) UpdateTeam(w http.ResponseWriter, r *http.Request, teamId TeamId) {
+	var request UpdateTeamRequestObject
+
+	request.TeamId = teamId
+
+	var body UpdateTeamJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateTeam(ctx, request.(UpdateTeamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateTeam")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateTeamResponseObject); ok {
+		if err := validResponse.VisitUpdateTeamResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTeamMember operation middleware
+func (sh *strictHandler) DeleteTeamMember(w http.ResponseWriter, r *http.Request, teamId TeamId, userId UserId) {
+	var request DeleteTeamMemberRequestObject
+
+	request.TeamId = teamId
+	request.UserId = userId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteTeamMember(ctx, request.(DeleteTeamMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTeamMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTeamMemberResponseObject); ok {
+		if err := validResponse.VisitDeleteTeamMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutTeamMember operation middleware
+func (sh *strictHandler) PutTeamMember(w http.ResponseWriter, r *http.Request, teamId TeamId, userId UserId) {
+	var request PutTeamMemberRequestObject
+
+	request.TeamId = teamId
+	request.UserId = userId
+
+	var body PutTeamMemberJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PutTeamMember(ctx, request.(PutTeamMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutTeamMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutTeamMemberResponseObject); ok {
+		if err := validResponse.VisitPutTeamMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -2017,6 +3327,63 @@ func (sh *strictHandler) UpdateTimeEntry(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
+	var request ListUsersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateUser operation middleware
+func (sh *strictHandler) UpdateUser(w http.ResponseWriter, r *http.Request, userId UserId) {
+	var request UpdateUserRequestObject
+
+	request.UserId = userId
+
+	var body UpdateUserJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateUser(ctx, request.(UpdateUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateUserResponseObject); ok {
+		if err := validResponse.VisitUpdateUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetVersion operation middleware
 func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	var request GetVersionRequestObject
@@ -2044,101 +3411,125 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

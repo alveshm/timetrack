@@ -1,8 +1,9 @@
-// Package auth faz o login (OIDC com o Entra ID, ou o modo de desenvolvimento),
-// cria a pessoa no primeiro acesso e mantém as sessões em cookie.
+// Package auth faz o login (e-mail e senha, com cadastro pela tela, e conta
+// Microsoft por OIDC no Entra ID), cria a pessoa no primeiro acesso e mantém
+// as sessões em cookie.
 //
-// O navegador nunca recebe tokens da Microsoft (padrão BFF): a API troca o
-// código pelo ID token, valida, e devolve só um cookie de sessão opaco. Cada
+// O navegador nunca recebe tokens (padrão BFF): a API confere a senha ou o ID
+// token da Microsoft e devolve só um cookie de sessão opaco. Cada
 // requisição autenticada carrega um Principal no contexto; os handlers e as
 // queries usam o UserID e o OrganizationID dele para filtrar os dados.
 package auth

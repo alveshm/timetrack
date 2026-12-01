@@ -68,6 +68,7 @@ jobs:
           JIRA_SITE_URL: ${{ vars.JIRA_SITE_URL }}
           TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           registry=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -153,6 +154,7 @@ jobs:
           JIRA_SITE_URL: ${{ vars.JIRA_SITE_URL }}
           TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           job=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -196,6 +198,7 @@ jobs:
           JIRA_SITE_URL: ${{ vars.JIRA_SITE_URL }}
           TOKEN_ENCRYPTION_KEY: ${{ secrets.TOKEN_ENCRYPTION_KEY }}
           PUBLIC_URL: ${{ vars.PUBLIC_URL }}
+          SIGNUP_ALLOWED_DOMAINS: ${{ vars.SIGNUP_ALLOWED_DOMAINS }}
         run: |
           url=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
