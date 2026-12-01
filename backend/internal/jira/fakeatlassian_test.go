@@ -35,7 +35,8 @@ type fakeAtlassian struct {
 	issues  []*fakeIssue
 	viewed  map[string][]string // conta -> chaves abertas, da mais recente
 	jqls    []string
-	jiraErr int // as próximas N chamadas de issues respondem 500
+	jiraErr int            // as próximas N chamadas de issues respondem 500
+	gets    map[string]int // GET /issue/{key} por chave
 }
 
 func newFakeAtlassian(t *testing.T) *fakeAtlassian {
@@ -44,6 +45,7 @@ func newFakeAtlassian(t *testing.T) *fakeAtlassian {
 		codes:   map[string]string{},
 		access:  map[string]string{},
 		refresh: map[string]string{},
+		gets:    map[string]int{},
 		sites: []map[string]any{{
 			"id": "cloud-1", "url": "https://empresa.atlassian.net", "name": "empresa",
 			"scopes": []string{"read:jira-work", "write:jira-work", "read:jira-user"},

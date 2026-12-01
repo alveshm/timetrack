@@ -1,6 +1,7 @@
 package jira_test
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -14,13 +15,15 @@ type fakeIssue struct {
 	id, key, summary, project, status, category, assignee, parent string
 	hiddenFrom                                                    []string
 	updated                                                       string
+	issueType                                                     string
+	subtask                                                       bool
 }
 
 func (i *fakeIssue) json() map[string]any {
 	fields := map[string]any{
 		"summary":   i.summary,
 		"project":   map[string]any{"key": i.project, "name": "Projeto " + i.project},
-		"issuetype": map[string]any{"name": "Tarefa"},
+		"issuetype": map[string]any{"name": cmp.Or(i.issueType, "Tarefa"), "subtask": i.subtask},
 		"status":    map[string]any{"name": i.status, "statusCategory": map[string]any{"key": i.category}},
 		"updated":   i.updated,
 	}
@@ -96,6 +99,7 @@ func (f *fakeAtlassian) issueRoutes(mux *http.ServeMux) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"errorMessages": []string{"falhou"}})
 			return
 		}
+		f.gets[r.PathValue("key")]++
 		for _, is := range f.issues {
 			if (is.key == r.PathValue("key") || is.id == r.PathValue("key")) && f.visible(is, account) {
 				writeJSON(w, http.StatusOK, is.json())

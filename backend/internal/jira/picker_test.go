@@ -313,3 +313,46 @@ func TestKeyFromLink(t *testing.T) {
 		t.Errorf("TextJQL = %s", got)
 	}
 }
+
+func TestPickerCachesParentAndGrandparent(t *testing.T) {
+	e := newPickerEnv(t)
+	f := e.fake
+	epic := f.addIssue("EPIC-1", "Portal do cliente", "indeterminate", "")
+	epic.issueType = "Epic"
+	f.addIssue("PROJ-2", "Login com SSO", "new", "").parent = "EPIC-1"
+	sub := f.addIssue("PROJ-3", "Tela de login", "new", "acc-ana")
+	sub.parent, sub.subtask, sub.issueType = "PROJ-2", true, "Subtarefa"
+	f.addIssue("PROJ-4", "Tarefa solta", "new", "").parent = "RH-9"
+	f.addIssue("RH-9", "Épico secreto", "new", "", "acc-ana").issueType = "Epic"
+	ana := e.person("ana@empresa.com", "acc-ana")
+	q := db.New(e.pool)
+	cached := func(key string) (db.JiraIssue, bool) {
+		row, err := q.GetJiraIssueByKey(context.Background(), db.GetJiraIssueByKeyParams{OrganizationID: e.org, Key: key})
+		return row, err == nil
+	}
+
+	// Subtarefa: grava a história (pai) e o épico (avô).
+	e.pick(ana, "PROJ-3")
+	if row, ok := cached("PROJ-2"); !ok || row.ParentKey == nil || *row.ParentKey != "EPIC-1" {
+		t.Errorf("pai fora da cópia: %+v %v", row, ok)
+	}
+	if row, ok := cached("EPIC-1"); !ok || row.Summary != "Portal do cliente" || row.IssueType != "Epic" {
+		t.Errorf("avô fora da cópia: %+v %v", row, ok)
+	}
+
+	// Já na cópia: não busca de novo. A sugestão (atribuída) também é subtarefa.
+	before := f.gets["PROJ-2"] + f.gets["EPIC-1"]
+	e.pick(ana, "")
+	e.pick(ana, "PROJ-2")
+	if after := f.gets["PROJ-2"] + f.gets["EPIC-1"]; after != before+1 { // +1: o GET da chave PROJ-2
+		t.Errorf("buscou pais já copiados: %d -> %d", before, after)
+	}
+
+	// Pai que a pessoa não vê no Jira: fica de fora, e o seletor responde.
+	if got := keys(e.pick(ana, "PROJ-4").Results); got != "PROJ-4" {
+		t.Errorf("PROJ-4: %s", got)
+	}
+	if _, ok := cached("RH-9"); ok {
+		t.Error("pai oculto entrou na cópia")
+	}
+}

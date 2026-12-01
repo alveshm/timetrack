@@ -105,6 +105,10 @@ inicial para testar com o Jira de verdade.
 - Toda issue devolvida vai para a cópia local `jira_issues` da organização (uma
   versão mais antiga não sobrescreve uma mais nova). A API de lançamentos
   aponta para a issue pela cópia.
+- Junto com cada issue vai para a cópia a issue-pai e, nas subtarefas, também
+  a avó (o épico), para os relatórios (M10) mostrarem o épico com título. Só
+  busca o que falta na cópia (até 20 por chamada, 4 ao mesmo tempo); pai que a
+  pessoa não vê no Jira fica de fora, e falhas só vão para o log.
 - A cópia é da organização, mas o seletor nunca busca nela por texto: as
   recentes vêm só dos lançamentos da própria pessoa, e a busca vai sempre ao
   Jira. Assim ninguém acha pelo sistema uma issue que o Jira esconde dela.

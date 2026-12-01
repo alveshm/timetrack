@@ -56,8 +56,10 @@ type Issue struct {
 	// cópia local.
 	Status    string
 	ParentKey string
-	URL       string
-	Updated   time.Time
+	// Subtask diz se o tipo é de subtarefa (o épico fica no avô).
+	Subtask bool
+	URL     string
+	Updated time.Time
 }
 
 // PickerResult é o que o seletor recebe. Sem texto, Recent e Assigned; com
@@ -119,6 +121,7 @@ func (s *Service) Picker(ctx context.Context, p auth.Principal, q string, limit 
 	if err := s.cache(ctx, p, res.Results); err != nil {
 		return PickerResult{}, err
 	}
+	s.cacheAncestors(ctx, p, res.Results)
 	return nonNil(res), nil
 }
 
@@ -195,6 +198,7 @@ func (s *Service) suggestions(ctx context.Context, c *Client, p auth.Principal, 
 	if err := s.cache(ctx, p, append(append([]Issue{}, viewed.issues...), assigned.issues...)); err != nil {
 		return PickerResult{}, err
 	}
+	s.cacheAncestors(ctx, p, append(append([]Issue{}, viewed.issues...), assigned.issues...))
 	return nonNil(PickerResult{Recent: recent, Assigned: mine}), nil
 }
 
@@ -217,6 +221,7 @@ func (s *Service) LookupIssue(ctx context.Context, p auth.Principal, key string)
 	if err := s.cache(ctx, p, []Issue{is}); err != nil {
 		return Issue{}, err
 	}
+	s.cacheAncestors(ctx, p, []Issue{is})
 	return is, nil
 }
 
@@ -245,6 +250,98 @@ func (s *Service) cache(ctx context.Context, p auth.Principal, issues []Issue) e
 		}
 	}
 	return nil
+}
+
+// maxAncestorFetches limita quantas issues-pai uma chamada do seletor busca.
+const maxAncestorFetches = 20
+
+// cacheAncestors grava na cópia local o pai de cada issue e, nas subtarefas,
+// também o avô, para os relatórios (M10) acharem o épico com título sem chamar
+// o Jira. Só busca o que falta na cópia, com até 4 chamadas ao mesmo tempo.
+// Falhas só vão para o log: o seletor responde do mesmo jeito.
+func (s *Service) cacheAncestors(ctx context.Context, p auth.Principal, issues []Issue) {
+	// level: chave do pai -> também é preciso o pai dele (a filha é subtarefa).
+	level := map[string]bool{}
+	for _, is := range issues {
+		if is.ParentKey != "" {
+			level[is.ParentKey] = level[is.ParentKey] || is.Subtask
+		}
+	}
+	done := map[string]bool{}
+	fetched := 0
+	for depth := 0; depth < 2 && len(level) > 0; depth++ {
+		next := map[string]bool{}
+		grandOf := map[string]bool{}
+		var missing []string
+		for key, grand := range level {
+			if done[key] {
+				continue
+			}
+			done[key] = true
+			row, err := s.q.GetJiraIssueByKey(ctx, db.GetJiraIssueByKeyParams{OrganizationID: p.OrganizationID, Key: key})
+			if err == nil {
+				if grand && row.ParentKey != nil {
+					next[*row.ParentKey] = false
+				}
+				continue
+			}
+			if fetched >= maxAncestorFetches {
+				continue
+			}
+			fetched++
+			missing = append(missing, key)
+			grandOf[key] = grand
+		}
+		found := s.fetchIssues(ctx, p, missing)
+		if err := s.cache(ctx, p, found); err != nil {
+			s.logger.WarnContext(ctx, "gravar issues-pai na cópia local", "err", err)
+			return
+		}
+		for _, is := range found {
+			if grandOf[is.Key] && is.ParentKey != "" {
+				next[is.ParentKey] = false
+			}
+		}
+		level = next
+	}
+}
+
+// fetchIssues lê as chaves no Jira, até 4 ao mesmo tempo, cada uma com o seu
+// cliente. As que não existem ou falham ficam de fora (falhas vão para o log).
+func (s *Service) fetchIssues(ctx context.Context, p auth.Principal, keys []string) []Issue {
+	if len(keys) == 0 {
+		return nil
+	}
+	type result struct {
+		is  Issue
+		err error
+	}
+	results := make(chan result, len(keys))
+	sem := make(chan struct{}, 4)
+	for _, key := range keys {
+		go func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			c, err := s.Client(ctx, p.UserID)
+			if err != nil {
+				results <- result{err: err}
+				return
+			}
+			is, err := c.GetIssue(ctx, key)
+			results <- result{is, err}
+		}()
+	}
+	var out []Issue
+	for range keys {
+		r := <-results
+		switch {
+		case r.err == nil:
+			out = append(out, r.is)
+		case !errors.Is(r.err, ErrIssueNotFound):
+			s.logger.WarnContext(ctx, "buscar issue-pai no Jira", "err", r.err)
+		}
+	}
+	return out
 }
 
 // Search roda uma JQL e devolve até max issues
@@ -305,7 +402,8 @@ type apiIssue struct {
 			Name string `json:"name"`
 		} `json:"project"`
 		IssueType struct {
-			Name string `json:"name"`
+			Name    string `json:"name"`
+			Subtask bool   `json:"subtask"`
 		} `json:"issuetype"`
 		Status struct {
 			Name           string `json:"name"`
@@ -329,6 +427,7 @@ func (ai apiIssue) issue(siteURL string) Issue {
 		ProjectKey:     f.Project.Key,
 		ProjectName:    f.Project.Name,
 		IssueType:      f.IssueType.Name,
+		Subtask:        f.IssueType.Subtask,
 		StatusCategory: statusCategory(f.Status.StatusCategory.Key),
 		Status:         f.Status.Name,
 		URL:            issueURL(siteURL, ai.Key),
