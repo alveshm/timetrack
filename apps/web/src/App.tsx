@@ -7,6 +7,7 @@ import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
+import { HoursReport } from "./reports/HoursReport";
 import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 import { TimerBar } from "./timer/TimerBar";
@@ -55,6 +56,7 @@ export function App({
     content = (
       <>
         <CalendarPage api={api} me={session.data} />
+        <HoursReport api={api} />
         <JiraIntegration api={api} />
         <SystemStatus api={api} />
       </>

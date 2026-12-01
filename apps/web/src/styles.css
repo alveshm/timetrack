@@ -534,6 +534,65 @@ tr.inactive td:not(.actions) {
   min-width: 0;
 }
 
+.report-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.report-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.report-filters select,
+.report-filters input {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+}
+
+.report-table-wrap {
+  overflow-x: auto;
+  margin-bottom: 12px;
+}
+
+.report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.report-table th,
+.report-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.report-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.report-table tfoot th,
+.report-table tfoot td {
+  font-weight: 600;
+  border-bottom: none;
+}
+
+.report-table[aria-busy="true"] {
+  opacity: 0.6;
+}
+
 /* Calendário (M11) */
 .app:has(.calendar) {
   max-width: 1280px;
