@@ -48,7 +48,7 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 	}
 
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, cfg.Logger); err != nil {
+	if err := registerWorkers(workers, pool, cfg.Logger); err != nil {
 		return nil, err
 	}
 
@@ -66,6 +66,11 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 				func() (river.JobArgs, *river.InsertOpts) { return HeartbeatArgs{}, nil },
 				&river.PeriodicJobOpts{RunOnStart: true},
 			),
+			river.NewPeriodicJob(
+				river.PeriodicInterval(time.Hour),
+				func() (river.JobArgs, *river.InsertOpts) { return CleanupSessionsArgs{}, nil },
+				nil,
+			),
 		},
 		ErrorHandler: &errorHandler{logger: cfg.Logger},
 	})
@@ -82,7 +87,7 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 		logger = slog.Default()
 	}
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, logger); err != nil {
+	if err := registerWorkers(workers, pool, logger); err != nil {
 		return nil, err
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
@@ -96,7 +101,10 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 }
 
 // registerWorkers registra todos os workers da aplicação. Os módulos seguintes
-// adicionam os seus aqui (timer esquecido no M09, worklogs no M13, Outlook no M14).
-func registerWorkers(workers *river.Workers, logger *slog.Logger) error {
-	return river.AddWorkerSafely(workers, &HeartbeatWorker{Logger: logger})
+// adicionam os seus aqui (limpeza de sessões no M04, timer esquecido no M09, worklogs no M13, Outlook no M14).
+func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger) error {
+	if err := river.AddWorkerSafely(workers, &HeartbeatWorker{Logger: logger}); err != nil {
+		return err
+	}
+	return river.AddWorkerSafely(workers, &CleanupSessionsWorker{DB: pool, Logger: logger})
 }

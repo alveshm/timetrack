@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/alveshm/timetrack/backend/internal/api"
+	"github.com/alveshm/timetrack/backend/internal/auth"
 	"github.com/alveshm/timetrack/backend/internal/buildinfo"
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
+	"github.com/alveshm/timetrack/backend/internal/db"
 	"github.com/alveshm/timetrack/backend/internal/httpserver"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
@@ -29,6 +31,10 @@ func main() {
 
 func run() error {
 	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	authCfg, err := config.LoadAuth(cfg.Env)
 	if err != nil {
 		return err
 	}
@@ -57,14 +63,16 @@ func run() error {
 	}
 
 	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           httpserver.New(logger, api.NewServer(pool, cfg.Env == "development")),
+		Addr: cfg.HTTPAddr,
+		Handler: httpserver.New(logger,
+			api.NewServer(pool, db.New(pool), cfg.Env == "development"),
+			auth.New(authCfg, pool, logger)),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("api no ar", "addr", cfg.HTTPAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
+		logger.Info("api no ar", "addr", cfg.HTTPAddr, "auth_mode", authCfg.Mode, "version", buildinfo.Version, "commit", buildinfo.Commit)
 		errCh <- srv.ListenAndServe()
 	}()
 

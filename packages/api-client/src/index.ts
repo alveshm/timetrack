@@ -1,4 +1,4 @@
-import createClient, { type ClientOptions } from "openapi-fetch";
+import createClient, { type ClientOptions, type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema.gen";
 
 export type { components, paths };
@@ -7,10 +7,34 @@ export type Health = components["schemas"]["Health"];
 export type HealthStatus = components["schemas"]["HealthStatus"];
 export type Version = components["schemas"]["Version"];
 export type ApiError = components["schemas"]["Error"];
+export type Me = components["schemas"]["Me"];
+export type Role = components["schemas"]["Role"];
+
+/** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
+export const CSRF_HEADER = "X-CSRF-Token";
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Middleware que manda o token anti-CSRF em toda requisição que altera dados.
+ * Sem ele a API responde 403 a POST, PUT, PATCH e DELETE.
+ */
+export function csrfMiddleware(getToken: () => string | undefined): Middleware {
+  return {
+    onRequest({ request }) {
+      const token = getToken();
+      if (token && !SAFE_METHODS.has(request.method.toUpperCase())) {
+        request.headers.set(CSRF_HEADER, token);
+      }
+      return request;
+    },
+  };
+}
 
 /**
  * Cria um cliente tipado da API. Por padrão aponta para `/api/v1`, que o Vite
- * encaminha para a API Go em desenvolvimento.
+ * encaminha para a API Go em desenvolvimento. O cookie de sessão vai junto
+ * (`credentials: "include"`).
  */
 export function createApiClient(options: ClientOptions = {}) {
   return createClient<paths>({ baseUrl: "/api/v1", credentials: "include", ...options });
