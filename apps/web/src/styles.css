@@ -70,3 +70,42 @@ body {
   color: var(--warn);
   font-weight: 600;
 }
+
+.app-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.user-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.95rem;
+}
+
+.button,
+.user-menu button {
+  display: inline-block;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.login .button {
+  margin-top: 8px;
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.login-error {
+  color: var(--error);
+}

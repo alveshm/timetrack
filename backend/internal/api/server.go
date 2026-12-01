@@ -2,9 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/alveshm/timetrack/backend/internal/auth"
 	"github.com/alveshm/timetrack/backend/internal/buildinfo"
+	"github.com/alveshm/timetrack/backend/internal/db"
 )
 
 // Pinger é o que o health check precisa do banco. *pgxpool.Pool satisfaz.
@@ -12,9 +18,15 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Users é o que os handlers de sessão leem das pessoas. *db.Queries satisfaz.
+type Users interface {
+	GetUserWithOrganization(ctx context.Context, id uuid.UUID) (db.GetUserWithOrganizationRow, error)
+}
+
 // Server implementa StrictServerInterface.
 type Server struct {
-	db Pinger
+	db    Pinger
+	users Users
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
@@ -23,8 +35,33 @@ type Server struct {
 var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer cria a implementação dos handlers.
-func NewServer(db Pinger, exposeErrors bool) *Server {
-	return &Server{db: db, exposeErrors: exposeErrors}
+func NewServer(db Pinger, users Users, exposeErrors bool) *Server {
+	return &Server{db: db, users: users, exposeErrors: exposeErrors}
+}
+
+// GetMe devolve a pessoa da sessão. Lê só pelo UserID da sessão: não há
+// parâmetro que permita pedir outra pessoa.
+func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponseObject, error) {
+	p, ok := auth.FromContext(ctx)
+	if !ok {
+		return GetMe401JSONResponse{UnauthenticatedJSONResponse{Code: "unauthenticated", Message: "faça login para continuar"}}, nil
+	}
+	u, err := s.users.GetUserWithOrganization(ctx, p.UserID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return GetMe401JSONResponse{UnauthenticatedJSONResponse{Code: "unauthenticated", Message: "faça login para continuar"}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetMe200JSONResponse{
+		Id:           u.ID,
+		Email:        u.Email,
+		Name:         u.Name,
+		Role:         Role(u.Role),
+		Timezone:     u.Timezone,
+		Organization: OrganizationRef{Id: u.OrganizationID, Name: u.OrganizationName},
+		CsrfToken:    p.CSRFToken,
+	}, nil
 }
 
 // GetHealth verifica o banco e responde 200 ou 503.

@@ -14,7 +14,7 @@ import (
 const createOrganization = `-- name: CreateOrganization :one
 INSERT INTO organizations (name, default_timezone)
 VALUES ($1, $2)
-RETURNING id, name, default_timezone, jira_cloud_id, created_at, updated_at
+RETURNING id, name, default_timezone, jira_cloud_id, created_at, updated_at, entra_tenant_id
 `
 
 type CreateOrganizationParams struct {
@@ -32,12 +32,13 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		&i.JiraCloudID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EntraTenantID,
 	)
 	return i, err
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, name, default_timezone, jira_cloud_id, created_at, updated_at FROM organizations WHERE id = $1
+SELECT id, name, default_timezone, jira_cloud_id, created_at, updated_at, entra_tenant_id FROM organizations WHERE id = $1
 `
 
 func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organization, error) {
@@ -50,6 +51,7 @@ func (q *Queries) GetOrganization(ctx context.Context, id uuid.UUID) (Organizati
 		&i.JiraCloudID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.EntraTenantID,
 	)
 	return i, err
 }

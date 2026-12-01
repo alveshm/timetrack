@@ -17,6 +17,13 @@ type fakeDB struct{ err error }
 
 func (f fakeDB) Ping(context.Context) error { return f.err }
 
+// noAuth deixa tudo passar: estes testes olham só o roteamento e os
+// middlewares comuns. O login e a proteção das rotas são testados em internal/auth.
+type noAuth struct{}
+
+func (noAuth) Routes(*http.ServeMux)                     {}
+func (noAuth) Middleware(next http.Handler) http.Handler { return next }
+
 func newTestServer(t *testing.T, db api.Pinger) *httptest.Server {
 	return newTestServerWith(t, db, true)
 }
@@ -24,7 +31,7 @@ func newTestServer(t *testing.T, db api.Pinger) *httptest.Server {
 func newTestServerWith(t *testing.T, db api.Pinger, exposeErrors bool) *httptest.Server {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	ts := httptest.NewServer(New(logger, api.NewServer(db, exposeErrors)))
+	ts := httptest.NewServer(New(logger, api.NewServer(db, nil, exposeErrors), noAuth{}))
 	t.Cleanup(ts.Close)
 	return ts
 }

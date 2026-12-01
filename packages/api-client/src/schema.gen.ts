@@ -43,10 +43,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pessoa logada e token anti-CSRF da sessão */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Me: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            role: components["schemas"]["Role"];
+            /** @example America/Sao_Paulo */
+            timezone: string;
+            organization: components["schemas"]["OrganizationRef"];
+            /** @description Vai no cabeçalho `X-CSRF-Token` das requisições que alteram dados. */
+            csrfToken: string;
+        };
+        /** @enum {string} */
+        Role: "member" | "manager" | "admin";
+        OrganizationRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
         Health: {
             status: components["schemas"]["HealthStatus"];
             /** @description Resultado por dependência (por exemplo, `database`). */
@@ -77,7 +113,17 @@ export interface components {
             message: string;
         };
     };
-    responses: never;
+    responses: {
+        /** @description Sem sessão válida (faça login de novo) */
+        Unauthenticated: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
     headers: never;
@@ -132,6 +178,27 @@ export interface operations {
                     "application/json": components["schemas"]["Version"];
                 };
             };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pessoa da sessão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
 }

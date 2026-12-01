@@ -23,6 +23,13 @@ x-go-service: &go-service
     WORKER_TICK: ${WORKER_TICK:-30s}
     # Vazio não exporta nada. O `make up-obs` aponta para o otel-lgtm abaixo.
     OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    # Login (só a API lê). Sem ENTRA_CLIENT_ID vale o formulário de
+    # desenvolvimento; com as três ENTRA_*, a conta Microsoft (docs/login.md).
+    PUBLIC_URL: ${PUBLIC_URL:-http://localhost:5173}
+    AUTH_MODE: ${AUTH_MODE:-}
+    ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+    ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+    ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
   depends_on:
     postgres:
       condition: service_healthy

@@ -98,6 +98,40 @@ func (q *Queries) GetUserByEntraObjectID(ctx context.Context, entraObjectID *str
 	return i, err
 }
 
+const getUserWithOrganization = `-- name: GetUserWithOrganization :one
+SELECT
+    u.id, u.email, u.name, u.timezone, u.role,
+    o.id AS organization_id, o.name AS organization_name
+FROM users u
+JOIN organizations o ON o.id = u.organization_id
+WHERE u.id = $1
+`
+
+type GetUserWithOrganizationRow struct {
+	ID               uuid.UUID
+	Email            string
+	Name             string
+	Timezone         string
+	Role             string
+	OrganizationID   uuid.UUID
+	OrganizationName string
+}
+
+func (q *Queries) GetUserWithOrganization(ctx context.Context, id uuid.UUID) (GetUserWithOrganizationRow, error) {
+	row := q.db.QueryRow(ctx, getUserWithOrganization, id)
+	var i GetUserWithOrganizationRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.Timezone,
+		&i.Role,
+		&i.OrganizationID,
+		&i.OrganizationName,
+	)
+	return i, err
+}
+
 const listUsers = `-- name: ListUsers :many
 SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at FROM users
 WHERE organization_id = $1

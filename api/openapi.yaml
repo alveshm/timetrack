@@ -6,16 +6,32 @@ info:
     API do sistema de lançamento de horas. Este arquivo é a fonte da verdade do
     contrato: o código Go (backend/internal/api) e os tipos TypeScript
     (packages/api-client) são gerados a partir dele com `make generate`.
+
+    ## Autenticação
+
+    O login é feito pelo navegador, fora deste contrato:
+    `GET /api/v1/auth/login` leva à conta Microsoft (ou ao formulário do modo
+    de desenvolvimento) e, na volta, a API grava um cookie de sessão
+    `HttpOnly`. Toda rota marcada com `cookieAuth` responde 401 sem esse
+    cookie. Requisições que alteram dados (POST, PUT, PATCH, DELETE) também
+    precisam do cabeçalho `X-CSRF-Token` com o `csrfToken` de `GET /me`, ou
+    recebem 403. `POST /api/v1/auth/logout` (com o mesmo cabeçalho) encerra a
+    sessão.
 servers:
   - url: /api/v1
 tags:
   - name: system
     description: Saúde e metadados do serviço
+  - name: session
+    description: Quem está logado
+security:
+  - cookieAuth: []
 paths:
   /health:
     get:
       operationId: getHealth
       tags: [system]
+      security: []
       summary: Estado do serviço e das dependências
       description: |
         Retorna 200 quando a API e o banco respondem, e 503 quando alguma
@@ -37,6 +53,7 @@ paths:
     get:
       operationId: getVersion
       tags: [system]
+      security: []
       summary: Versão e commit do binário em execução
       responses:
         "200":
@@ -45,8 +62,70 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Version"
+  /me:
+    get:
+      operationId: getMe
+      tags: [session]
+      summary: Pessoa logada e token anti-CSRF da sessão
+      responses:
+        "200":
+          description: Pessoa da sessão
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
 components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: timetrack_session
+      description: |
+        Cookie de sessão gravado no login. Em HTTPS o nome ganha o prefixo
+        `__Host-` (`__Host-timetrack_session`).
+  responses:
+    Unauthenticated:
+      description: Sem sessão válida (faça login de novo)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
+    Me:
+      type: object
+      required: [id, email, name, role, timezone, organization, csrfToken]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/Role"
+        timezone:
+          type: string
+          example: America/Sao_Paulo
+        organization:
+          $ref: "#/components/schemas/OrganizationRef"
+        csrfToken:
+          type: string
+          description: Vai no cabeçalho `X-CSRF-Token` das requisições que alteram dados.
+    Role:
+      type: string
+      enum: [member, manager, admin]
+    OrganizationRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     Health:
       type: object
       required: [status, checks]

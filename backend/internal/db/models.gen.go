@@ -46,6 +46,15 @@ type JiraIssue struct {
 	FetchedAt      time.Time
 }
 
+type LoginRequest struct {
+	State        string
+	Nonce        string
+	CodeVerifier string
+	ReturnTo     string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
 type Organization struct {
 	ID              uuid.UUID
 	Name            string
@@ -53,6 +62,18 @@ type Organization struct {
 	JiraCloudID     *string
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	EntraTenantID   *string
+}
+
+type Session struct {
+	ID         uuid.UUID
+	TokenHash  []byte
+	UserID     uuid.UUID
+	CsrfToken  string
+	UserAgent  string
+	CreatedAt  time.Time
+	LastSeenAt time.Time
+	ExpiresAt  time.Time
 }
 
 type Team struct {

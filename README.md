@@ -20,7 +20,9 @@ Este repositório é um monorepo:
 | `docker-compose.prod.yml` | Imagens de produção rodando juntas, para testar antes do deploy |
 | `backend/Dockerfile`, `apps/web/Dockerfile` | Imagens de desenvolvimento (`dev`) e de produção (`api`, `worker`, `prod`) |
 | `infra/azure` | Homologação no Azure em Bicep |
+| `backend/internal/auth` | Login (Entra ID ou formulário de dev), sessões e proteção das rotas |
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
+| `docs/login.md` | Login, sessões, CSRF e como registrar o app no Entra ID |
 
 ## Começando com Docker (recomendado)
 
@@ -31,7 +33,10 @@ Não é preciso instalar Go nem Node.
 make up      # ou: docker compose up -d --build --wait
 ```
 
-Depois abra http://localhost:5173. A página mostra o estado da API e do banco.
+Depois abra http://localhost:5173. Sem configurar nada, o login é um formulário
+local (escolha e-mail, nome e papel; a primeira pessoa vira admin). Para entrar
+com a conta Microsoft, veja [docs/login.md](docs/login.md). Depois do login, a
+página mostra o estado da API e do banco.
 
 Os quatro serviços (Postgres, API, worker e web) rodam em contêineres com o
 código montado da sua máquina, então editar um arquivo recarrega sozinho: o Go
@@ -170,6 +175,7 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `HEALTH_ADDR` | vazio | Onde o worker responde `/healthz` (`:8081` na imagem) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
+| `PUBLIC_URL`, `ENTRA_*`, `SESSION_*` | ver [docs/login.md](docs/login.md#variáveis) | Login e sessões (só a API) |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
 de erro e a senha de desenvolvimento do banco é recusada. Logs feitos durante
@@ -184,6 +190,7 @@ ver logs, traces e alertas estão em [docs/deploy.md](docs/deploy.md).
 ## Próximos módulos
 
 O plano completo está dividido em módulos (M01 a M18). Já estão aqui o M01
-(fundação), o M02 (migrações, sqlc e fila River) e o M03 (imagens,
-homologação e monitoração). O próximo no caminho crítico é o M04 (login com
-Entra ID e sessões).
+(fundação), o M02 (migrações, sqlc e fila River), o M03 (imagens,
+homologação e monitoração) e o M04 (login com Entra ID e sessões). Com o M04
+ficam liberados o M05 (conexão com o Jira), o M06 (API de lançamentos) e o
+M07 (atividades e admin).

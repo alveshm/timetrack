@@ -3,7 +3,7 @@
 // Cria:
 //   - Log Analytics e Application Insights (logs, traces e alertas)
 //   - Azure Container Registry para as imagens
-//   - Key Vault com os segredos que os apps leem (por enquanto, database-url)
+//   - Key Vault com os segredos que os apps leem (database-url e entra-client-secret)
 //   - PostgreSQL 16 Flexible Server
 //   - Ambiente do Container Apps com o agente OpenTelemetry gerenciado, que
 //     manda os traces dos apps para o Application Insights
@@ -53,6 +53,19 @@ param minReplicas int = 0
 @description('Fração dos traces amostrados (0 a 1).')
 param traceSampleRatio string = '1'
 
+@description('Login: "Directory (tenant) ID" do registro de app no Entra ID. Ver docs/login.md.')
+param entraTenantId string
+
+@description('Login: "Application (client) ID" do registro de app no Entra ID.')
+param entraClientId string
+
+@description('Login: segredo do registro de app. Vem de um segredo do GitHub e fica no Key Vault.')
+@secure()
+param entraClientSecret string
+
+@description('Endereço público do sistema, se houver domínio próprio. Vazio usa o endereço do Container App web.')
+param publicUrl string = ''
+
 var short = environmentName == 'production' ? 'prd' : 'stg'
 var suffix = uniqueString(resourceGroup().id)
 var tags = {
@@ -62,6 +75,7 @@ var tags = {
 var deployApps = stage == 'apps' && !empty(imageTag)
 var deployMigrateJob = stage != 'platform' && !empty(imageTag)
 var apiAppName = 'ca-timetrack-${short}-api'
+var webAppName = 'ca-timetrack-${short}-web'
 
 // ---------- Logs e monitoração ----------
 
@@ -200,6 +214,14 @@ resource databaseUrlSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   }
 }
 
+resource entraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: vault
+  name: 'entra-client-secret'
+  properties: {
+    value: entraClientSecret
+  }
+}
+
 // ---------- Ambiente do Container Apps ----------
 
 resource containerEnv 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
@@ -249,7 +271,16 @@ var secrets = [
     keyVaultUrl: databaseUrlSecret.properties.secretUri
     identity: appIdentity.id
   }
+  {
+    name: 'entra-client-secret'
+    keyVaultUrl: entraClientSecretSecret.properties.secretUri
+    identity: appIdentity.id
+  }
 ]
+
+// O web é público em https://<nome>.<domínio do ambiente>; o callback do login
+// fica em <publicUrl>/api/v1/auth/callback e precisa estar no registro de app.
+var effectivePublicUrl = empty(publicUrl) ? 'https://${webAppName}.${containerEnv.properties.defaultDomain}' : publicUrl
 
 var backendEnv = [
   { name: 'APP_ENV', value: environmentName }
@@ -259,6 +290,11 @@ var backendEnv = [
   // O agente gerenciado só aceita traces e logs para o Application Insights.
   // Métricas de CPU, memória, requisições e reinícios vêm da própria plataforma.
   { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
+  // Login (só a API usa; worker e migrate ignoram).
+  { name: 'PUBLIC_URL', value: effectivePublicUrl }
+  { name: 'ENTRA_TENANT_ID', value: entraTenantId }
+  { name: 'ENTRA_CLIENT_ID', value: entraClientId }
+  { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
 ]
 
 var identity = {
@@ -415,7 +451,7 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
 }
 
 resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
-  name: 'ca-timetrack-${short}-web'
+  name: webAppName
   location: location
   tags: tags
   identity: identity

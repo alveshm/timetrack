@@ -19,19 +19,30 @@ import (
 // BasePath é o prefixo de todas as rotas do contrato OpenAPI.
 const BasePath = "/api/v1"
 
+// Authenticator cuida do login e protege as rotas. *auth.Auth satisfaz.
+type Authenticator interface {
+	// Routes registra as rotas de login (/api/v1/auth/...).
+	Routes(mux *http.ServeMux)
+	// Middleware põe a pessoa da sessão no contexto e barra o que não pode passar.
+	Middleware(next http.Handler) http.Handler
+}
+
 // New devolve o handler raiz: rotas do contrato em /api/v1, a especificação em
-// /api/v1/openapi.json e /healthz para a sonda de liveness do contêiner.
+// /api/v1/openapi.json, as rotas de login em /api/v1/auth e /healthz para a
+// sonda de liveness do contêiner. Tudo em /api/v1 que não é público passa pelo
+// authn (ver auth.Auth.Middleware).
 //
 // Cada requisição vira um span OpenTelemetry com o nome da rota (por exemplo
 // "GET /api/v1/health") e entra na métrica http.server.request.duration. Sem
 // exportador configurado isso não custa nada (ver o pacote telemetry).
-func New(logger *slog.Logger, srv api.StrictServerInterface) http.Handler {
+func New(logger *slog.Logger, srv api.StrictServerInterface, authn Authenticator) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET "+BasePath+"/openapi.json", serveSpec(logger))
+	authn.Routes(mux)
 
 	strict := api.NewStrictHandlerWithOptions(srv, nil, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
@@ -50,7 +61,7 @@ func New(logger *slog.Logger, srv api.StrictServerInterface) http.Handler {
 		},
 	})
 
-	handler := recoverer(logger, requestLogger(logger, routeTagger(mux)))
+	handler := recoverer(logger, requestLogger(logger, routeTagger(authn.Middleware(mux))))
 	return otelhttp.NewHandler(handler, "http.server",
 		otelhttp.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" }),
 		// O otelhttp renomeia o span no fim da requisição quando o ServeMux

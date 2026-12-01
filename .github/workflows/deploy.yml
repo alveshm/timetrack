@@ -60,6 +60,10 @@ jobs:
           DEPLOY_STAGE: platform
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
+          ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
         run: |
           registry=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -137,6 +141,10 @@ jobs:
           DEPLOY_STAGE: migrate
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
+          ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
         run: |
           job=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -172,6 +180,10 @@ jobs:
           DEPLOY_STAGE: apps
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          ENTRA_TENANT_ID: ${{ vars.ENTRA_TENANT_ID }}
+          ENTRA_CLIENT_ID: ${{ vars.ENTRA_CLIENT_ID }}
+          ENTRA_CLIENT_SECRET: ${{ secrets.ENTRA_CLIENT_SECRET }}
+          PUBLIC_URL: ${{ vars.PUBLIC_URL }}
         run: |
           url=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \

@@ -22,7 +22,7 @@ stdout (logs JSON) ────────────────────�
 | Imagens | `backend/Dockerfile` (alvos `api` e `worker`), `apps/web/Dockerfile` (alvo `prod`) | Go estático em distroless nonroot; web em nginx sem root |
 | Homologação | Azure Container Apps | api com ingress interno, web público, worker sem ingress |
 | Registry | Azure Container Registry | Os apps puxam com identidade gerenciada (sem senha) |
-| Segredos | Azure Key Vault | Os apps leem `database-url` por referência ao Key Vault |
+| Segredos | Azure Key Vault | Os apps leem `database-url` e `entra-client-secret` por referência ao Key Vault |
 | Banco | PostgreSQL 16 Flexible Server (B1ms) | Backup de 7 dias |
 | Traces | Application Insights | Via agente OpenTelemetry gerenciado do Container Apps |
 | Logs | Log Analytics | JSON com `trace_id` e `span_id` para ir do log ao trace |
@@ -144,6 +144,14 @@ aprovação ou restringir à `main` ali). Depois:
 | Idem | `AZURE_RESOURCE_GROUP` | `rg-timetrack-stg` |
 | Idem (opcional) | `ALERT_EMAIL` | E-mail que recebe os alertas |
 | Environments > staging > Secrets | `POSTGRES_ADMIN_PASSWORD` | Senha forte gerada para o banco, por exemplo `openssl rand -base64 24` |
+| Variables (do repositório) | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | Registro de app do login ([login.md](login.md#registrar-o-app-no-entra-id)) |
+| Environments > staging > Secrets | `ENTRA_CLIENT_SECRET` | Segredo do registro de app; vai para o Key Vault como `entra-client-secret` |
+| Variables (opcional) | `PUBLIC_URL` | Endereço público, se houver domínio próprio. Vazio usa o do Container App web |
+
+Sem as três `ENTRA_*` o deploy falha (são parâmetros obrigatórios do Bicep), e
+a API se recusa a subir fora de desenvolvimento sem login configurado. Depois
+do primeiro deploy, cadastre `<endereço>/api/v1/auth/callback` como redirect
+URI no registro de app.
 
 As variáveis ficam no repositório (não no ambiente) porque o workflow decide
 por elas se o deploy está ligado.
@@ -185,7 +193,7 @@ tabela, sim; renomear ou apagar, só em dois deploys).
 
 - **Rede do banco:** o Postgres aceita conexões de serviços do Azure com TLS e
   senha. Para produção, a ideia é VNet integrada com acesso privado.
-- **Segredos novos** (Jira, Entra ID, chave de cifra dos tokens) entram como
+- **Segredos novos** (Jira, chave de cifra dos tokens) entram como
   segredos no Key Vault e referências em `infra/azure/main.bicep`, nos módulos
   que os usam.
 - **Produção:** o mesmo Bicep com `environmentName = 'production'` e um

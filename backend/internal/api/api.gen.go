@@ -19,12 +19,24 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	strictnethttp "github.com/oapi-codegen/runtime/strictmiddleware/nethttp"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+)
+
+const (
+	CookieAuthScopes = "cookieAuth.Scopes"
 )
 
 // Defines values for HealthStatus.
 const (
 	Degraded HealthStatus = "degraded"
 	Ok       HealthStatus = "ok"
+)
+
+// Defines values for Role.
+const (
+	Admin   Role = "admin"
+	Manager Role = "manager"
+	Member  Role = "member"
 )
 
 // Check defines model for Check.
@@ -53,17 +65,44 @@ type Health struct {
 // HealthStatus defines model for HealthStatus.
 type HealthStatus string
 
+// Me defines model for Me.
+type Me struct {
+	// CsrfToken Vai no cabeçalho `X-CSRF-Token` das requisições que alteram dados.
+	CsrfToken    string             `json:"csrfToken"`
+	Email        string             `json:"email"`
+	Id           openapi_types.UUID `json:"id"`
+	Name         string             `json:"name"`
+	Organization OrganizationRef    `json:"organization"`
+	Role         Role               `json:"role"`
+	Timezone     string             `json:"timezone"`
+}
+
+// OrganizationRef defines model for OrganizationRef.
+type OrganizationRef struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
+// Role defines model for Role.
+type Role string
+
 // Version defines model for Version.
 type Version struct {
 	Commit  string `json:"commit"`
 	Version string `json:"version"`
 }
 
+// Unauthenticated defines model for Unauthenticated.
+type Unauthenticated = Error
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// Pessoa logada e token anti-CSRF da sessão
+	// (GET /me)
+	GetMe(w http.ResponseWriter, r *http.Request)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -83,6 +122,26 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -227,10 +286,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
+	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
 
 	return m
 }
+
+type UnauthenticatedJSONResponse Error
 
 type GetHealthRequestObject struct {
 }
@@ -257,6 +319,31 @@ func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return json.NewEncoder(w).Encode(response)
 }
 
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetMe401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -278,6 +365,9 @@ type StrictServerInterface interface {
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// Pessoa logada e token anti-CSRF da sessão
+	// (GET /me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// Versão e commit do binário em execução
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -336,6 +426,30 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetVersion operation middleware
 func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	var request GetVersionRequestObject
@@ -363,21 +477,33 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
+	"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",
+	"pyvo6m71nwAAAP//JAGFsXwQAAA=",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file
