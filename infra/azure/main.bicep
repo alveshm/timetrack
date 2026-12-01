@@ -374,7 +374,7 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = if (deployMigrateJob) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'
@@ -413,7 +413,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'
@@ -472,7 +472,7 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
   location: location
   tags: tags
   identity: identity
-  dependsOn: [acrPull, vaultSecretsUser, allowAzure, entraClientSecretSecret]
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
   properties: {
     environmentId: containerEnv.id
     workloadProfileName: 'Consumption'
