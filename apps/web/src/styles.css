@@ -174,6 +174,165 @@ body {
   margin: 0;
 }
 
+/* Navegação e administração (M07) */
+
+.app-nav {
+  display: flex;
+  gap: 16px;
+  margin-top: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-nav a {
+  padding: 8px 0;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.app-nav a[aria-current="page"] {
+  color: var(--fg);
+  border-bottom: 2px solid var(--fg);
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.tab,
+.admin-table button,
+.team button,
+.inline-form button {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tab-active {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-end;
+  margin: 12px 0;
+}
+
+.inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+}
+
+.inline-form label.checkbox,
+label.checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+
+input,
+select {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  max-width: 100%;
+}
+
+.form-error {
+  color: var(--error);
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 8px 6px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.admin-table th {
+  border-top: none;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.admin-table .inline-form {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+tr.inactive td:not(.actions) {
+  color: var(--muted);
+}
+
+.team {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.team-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.team-header .inline-form {
+  margin: 0;
+}
+
+.members {
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.members li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 6px 0;
+}
+
+.members li > span {
+  flex: 1 1 200px;
+}
+
+.admin-table input:not([type="checkbox"]) {
+  width: 11rem;
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -23,6 +23,8 @@ Este repositório é um monorepo:
 | `backend/internal/auth` | Login (e-mail e senha, conta Microsoft), sessões e proteção das rotas |
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
 | `docs/login.md` | Cadastro, login, sessões, CSRF e como ligar a conta Microsoft |
+| `docs/admin.md` | Administração: atividades internas, pessoas e equipes |
+| `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 
 ## Começando com Docker (recomendado)

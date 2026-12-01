@@ -107,6 +107,38 @@ func (q *Queries) GetUserByEntraObjectID(ctx context.Context, entraObjectID *str
 	return i, err
 }
 
+const getUserInOrganization = `-- name: GetUserInOrganization :one
+SELECT id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until FROM users
+WHERE organization_id = $1 AND id = $2
+`
+
+type GetUserInOrganizationParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) GetUserInOrganization(ctx context.Context, arg GetUserInOrganizationParams) (User, error) {
+	row := q.db.QueryRow(ctx, getUserInOrganization, arg.OrganizationID, arg.ID)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Email,
+		&i.Name,
+		&i.Timezone,
+		&i.Role,
+		&i.EntraObjectID,
+		&i.JiraAccountID,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
+	)
+	return i, err
+}
+
 const getUserWithOrganization = `-- name: GetUserWithOrganization :one
 SELECT
     u.id, u.email, u.name, u.timezone, u.role,
@@ -180,4 +212,53 @@ func (q *Queries) ListUsers(ctx context.Context, organizationID uuid.UUID) ([]Us
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateUserByAdmin = `-- name: UpdateUserByAdmin :one
+UPDATE users
+SET name = coalesce($1, name),
+    role = coalesce($2, role),
+    timezone = coalesce($3, timezone),
+    active = coalesce($4, active)
+WHERE organization_id = $5 AND id = $6
+RETURNING id, organization_id, email, name, timezone, role, entra_object_id, jira_account_id, active, created_at, updated_at, password_hash, failed_logins, locked_until
+`
+
+type UpdateUserByAdminParams struct {
+	Name           *string
+	Role           *string
+	Timezone       *string
+	Active         *bool
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+// Só os campos não nulos mudam. Filtra pela organização da sessão.
+func (q *Queries) UpdateUserByAdmin(ctx context.Context, arg UpdateUserByAdminParams) (User, error) {
+	row := q.db.QueryRow(ctx, updateUserByAdmin,
+		arg.Name,
+		arg.Role,
+		arg.Timezone,
+		arg.Active,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Email,
+		&i.Name,
+		&i.Timezone,
+		&i.Role,
+		&i.EntraObjectID,
+		&i.JiraAccountID,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PasswordHash,
+		&i.FailedLogins,
+		&i.LockedUntil,
+	)
+	return i, err
 }
