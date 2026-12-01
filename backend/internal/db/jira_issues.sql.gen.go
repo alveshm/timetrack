@@ -40,6 +40,63 @@ func (q *Queries) GetJiraIssueByKey(ctx context.Context, arg GetJiraIssueByKeyPa
 	return i, err
 }
 
+const listRecentJiraIssuesForUser = `-- name: ListRecentJiraIssuesForUser :many
+SELECT ji.organization_id, ji.jira_issue_id, ji.key, ji.summary, ji.project_key, ji.project_name, ji.issue_type, ji.status_category, ji.parent_key, ji.updated_at, ji.fetched_at
+FROM jira_issues ji
+JOIN (
+    SELECT t.jira_issue_id, max(t.started_at) AS last_started_at
+    FROM time_entries t
+    WHERE t.user_id = $1
+      AND t.organization_id = $2
+      AND t.jira_issue_id IS NOT NULL
+      AND t.deleted_at IS NULL
+    GROUP BY t.jira_issue_id
+) te ON te.jira_issue_id = ji.jira_issue_id
+WHERE ji.organization_id = $2
+ORDER BY te.last_started_at DESC
+LIMIT $3
+`
+
+type ListRecentJiraIssuesForUserParams struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	MaxResults     int32
+}
+
+// Issues em que a pessoa lançou horas por último, da mais recente para a mais
+// antiga. Só olha os lançamentos dela.
+func (q *Queries) ListRecentJiraIssuesForUser(ctx context.Context, arg ListRecentJiraIssuesForUserParams) ([]JiraIssue, error) {
+	rows, err := q.db.Query(ctx, listRecentJiraIssuesForUser, arg.UserID, arg.OrganizationID, arg.MaxResults)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []JiraIssue{}
+	for rows.Next() {
+		var i JiraIssue
+		if err := rows.Scan(
+			&i.OrganizationID,
+			&i.JiraIssueID,
+			&i.Key,
+			&i.Summary,
+			&i.ProjectKey,
+			&i.ProjectName,
+			&i.IssueType,
+			&i.StatusCategory,
+			&i.ParentKey,
+			&i.UpdatedAt,
+			&i.FetchedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertJiraIssue = `-- name: UpsertJiraIssue :execrows
 INSERT INTO jira_issues (
     organization_id, jira_issue_id, key, summary, project_key, project_name,

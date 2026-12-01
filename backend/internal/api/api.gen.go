@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/oapi-codegen/runtime"
 	strictnethttp "github.com/oapi-codegen/runtime/strictmiddleware/nethttp"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
@@ -39,6 +40,20 @@ const (
 	NeedsReauth   JiraConnectionStatus = "needs_reauth"
 	NotConfigured JiraConnectionStatus = "not_configured"
 	NotConnected  JiraConnectionStatus = "not_connected"
+)
+
+// Defines values for JiraIssuePickerMatch.
+const (
+	Key  JiraIssuePickerMatch = "key"
+	Link JiraIssuePickerMatch = "link"
+	Text JiraIssuePickerMatch = "text"
+)
+
+// Defines values for JiraStatusCategory.
+const (
+	Done          JiraStatusCategory = "done"
+	Indeterminate JiraStatusCategory = "indeterminate"
+	New           JiraStatusCategory = "new"
 )
 
 // Defines values for Role.
@@ -103,6 +118,53 @@ type JiraConnection struct {
 // `needs_reauth`: a Atlassian recusou o acesso e é preciso conectar de novo.
 type JiraConnectionStatus string
 
+// JiraIssue defines model for JiraIssue.
+type JiraIssue struct {
+	// Id Id numérico da issue no Jira.
+	Id        string `json:"id"`
+	IssueType string `json:"issueType"`
+	Key       string `json:"key"`
+
+	// ParentKey Chave da issue pai (épico ou issue de uma subtarefa).
+	ParentKey   *string `json:"parentKey,omitempty"`
+	ProjectKey  string  `json:"projectKey"`
+	ProjectName string  `json:"projectName"`
+
+	// Status Nome do status no Jira (por exemplo, Em andamento).
+	Status *string `json:"status,omitempty"`
+
+	// StatusCategory `new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída).
+	StatusCategory JiraStatusCategory `json:"statusCategory"`
+	Summary        string             `json:"summary"`
+
+	// Url Link da issue no Jira.
+	Url string `json:"url"`
+}
+
+// JiraIssuePicker defines model for JiraIssuePicker.
+type JiraIssuePicker struct {
+	// Assigned Sem `q`, issues não concluídas atribuídas à pessoa, das mais
+	// atualizadas para as menos, sem repetir as de `recent`. Com `q`, vazia.
+	Assigned []JiraIssue `json:"assigned"`
+
+	// Match Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+	// `text` (busca no título). Ausente sem `q`.
+	Match *JiraIssuePickerMatch `json:"match,omitempty"`
+
+	// Query O `q` recebido, sem espaços nas pontas. Ausente sem `q`.
+	Query *string `json:"query,omitempty"`
+
+	// Recent Sem `q`, issues recentes da pessoa, da mais recente para a mais antiga. Com `q`, vazia.
+	Recent []JiraIssue `json:"recent"`
+
+	// Results Com `q`, o que a busca achou (a issue da chave ou do link vem primeiro). Sem `q`, vazia.
+	Results []JiraIssue `json:"results"`
+}
+
+// JiraIssuePickerMatch Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+// `text` (busca no título). Ausente sem `q`.
+type JiraIssuePickerMatch string
+
 // JiraSite defines model for JiraSite.
 type JiraSite struct {
 	// Id cloudId do site.
@@ -110,6 +172,9 @@ type JiraSite struct {
 	Name string `json:"name"`
 	Url  string `json:"url"`
 }
+
+// JiraStatusCategory `new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída).
+type JiraStatusCategory string
 
 // Me defines model for Me.
 type Me struct {
@@ -141,6 +206,15 @@ type Version struct {
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = Error
 
+// PickJiraIssuesParams defines parameters for PickJiraIssues.
+type PickJiraIssuesParams struct {
+	// Q Chave, link ou texto. Espaços nas pontas são ignorados.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Limit Máximo de issues por seção.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Estado do serviço e das dependências
@@ -155,6 +229,9 @@ type ServerInterface interface {
 	// Testa a conexão chamando o Jira
 	// (POST /integrations/jira/verify)
 	VerifyJiraConnection(w http.ResponseWriter, r *http.Request)
+	// Issues para o seletor de um bloco
+	// (GET /jira/issues/picker)
+	PickJiraIssues(w http.ResponseWriter, r *http.Request, params PickJiraIssuesParams)
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -237,6 +314,47 @@ func (siw *ServerInterfaceWrapper) VerifyJiraConnection(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyJiraConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PickJiraIssues operation middleware
+func (siw *ServerInterfaceWrapper) PickJiraIssues(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PickJiraIssuesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "q", r.URL.Query(), &params.Q)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameter("form", true, false, "limit", r.URL.Query(), &params.Limit)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PickJiraIssues(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -404,6 +522,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/jira", wrapper.DeleteJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira", wrapper.GetJiraConnection)
 	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
+	m.HandleFunc("GET "+options.BaseURL+"/jira/issues/picker", wrapper.PickJiraIssues)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc("GET "+options.BaseURL+"/version", wrapper.GetVersion)
 
@@ -529,6 +648,59 @@ func (response VerifyJiraConnection502JSONResponse) VisitVerifyJiraConnectionRes
 	return json.NewEncoder(w).Encode(response)
 }
 
+type PickJiraIssuesRequestObject struct {
+	Params PickJiraIssuesParams
+}
+
+type PickJiraIssuesResponseObject interface {
+	VisitPickJiraIssuesResponse(w http.ResponseWriter) error
+}
+
+type PickJiraIssues200JSONResponse JiraIssuePicker
+
+func (response PickJiraIssues200JSONResponse) VisitPickJiraIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PickJiraIssues401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PickJiraIssues401JSONResponse) VisitPickJiraIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PickJiraIssues409JSONResponse Error
+
+func (response PickJiraIssues409JSONResponse) VisitPickJiraIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PickJiraIssues422JSONResponse Error
+
+func (response PickJiraIssues422JSONResponse) VisitPickJiraIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type PickJiraIssues502JSONResponse Error
+
+func (response PickJiraIssues502JSONResponse) VisitPickJiraIssuesResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -584,6 +756,9 @@ type StrictServerInterface interface {
 	// Testa a conexão chamando o Jira
 	// (POST /integrations/jira/verify)
 	VerifyJiraConnection(ctx context.Context, request VerifyJiraConnectionRequestObject) (VerifyJiraConnectionResponseObject, error)
+	// Issues para o seletor de um bloco
+	// (GET /jira/issues/picker)
+	PickJiraIssues(ctx context.Context, request PickJiraIssuesRequestObject) (PickJiraIssuesResponseObject, error)
 	// Pessoa logada e token anti-CSRF da sessão
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -717,6 +892,32 @@ func (sh *strictHandler) VerifyJiraConnection(w http.ResponseWriter, r *http.Req
 	}
 }
 
+// PickJiraIssues operation middleware
+func (sh *strictHandler) PickJiraIssues(w http.ResponseWriter, r *http.Request, params PickJiraIssuesParams) {
+	var request PickJiraIssuesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PickJiraIssues(ctx, request.(PickJiraIssuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PickJiraIssues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PickJiraIssuesResponseObject); ok {
+		if err := validResponse.VisitPickJiraIssuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -768,46 +969,64 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
+	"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",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file

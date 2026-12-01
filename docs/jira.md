@@ -84,6 +84,39 @@ err = c.Do(ctx, http.MethodGet, "/rest/api/3/issue/PROJ-1", nil, nil, &out)
 Os módulos seguintes acrescentam métodos ao `Client` (busca de issues, criar
 issue, worklogs) em vez de montar requisições à mão.
 
+## Seletor de issues (M08)
+
+`GET /api/v1/jira/issues/picker?q=&limit=` alimenta o componente
+`IssuePicker` (`apps/web/src/issues`), que o formulário de bloco do calendário
+(M11) usa para escolher a issue. Por enquanto ele aparece num cartão da tela
+inicial para testar com o Jira de verdade.
+
+| `q` | O que volta |
+| --- | --- |
+| vazio | `recent`: issues em que a pessoa lançou horas aqui (a mais recente primeiro), completadas com as últimas que ela abriu no Jira (`issueHistory()`); `assigned`: abertas atribuídas a ela, sem repetir as recentes |
+| `PROJ-123` (qualquer caixa) | `results` com essa issue, ou vazio |
+| link do site (`/browse/PROJ-123` ou `?selectedIssue=PROJ-123`) | `results` com essa issue; link de outro site dá 422 `jira_other_site` |
+| outro texto | `results` com as issues cujo título tem todas as palavras (cada uma como prefixo) |
+
+- Tudo sai do Jira com o token da pessoa: ela só acha o que o Jira deixa ela
+  ver. As sugestões sem texto saem em duas buscas em paralelo.
+- O texto livre vira `summary ~ "palavra*"` só com letras e números, em
+  minúsculas, então aspas e operadores digitados não mudam a JQL.
+- Toda issue devolvida vai para a cópia local `jira_issues` da organização (uma
+  versão mais antiga não sobrescreve uma mais nova). A API de lançamentos
+  aponta para a issue pela cópia.
+- A cópia é da organização, mas o seletor nunca busca nela por texto: as
+  recentes vêm só dos lançamentos da própria pessoa, e a busca vai sempre ao
+  Jira. Assim ninguém acha pelo sistema uma issue que o Jira esconde dela.
+- `jiraSvc.LookupIssue(ctx, principal, "PROJ-1")` busca uma chave no Jira e
+  grava a cópia; serve para quem recebe uma chave fora do seletor (por
+  exemplo, o `IssueResolver` da API de lançamentos).
+- Erros: 409 `jira_not_configured`, `jira_not_connected` ou `jira_needs_reauth`
+  (a tela oferece conectar), 422 `jira_other_site` ou `jira_link_unknown`, 502
+  `jira_unavailable`.
+- No navegador a busca espera 250 ms depois da última tecla, e as respostas
+  ficam 30 s em cache por texto.
+
 ## Criar o app na Atlassian
 
 Precisa de uma conta Atlassian com acesso ao site Jira da empresa. Nenhum
@@ -144,4 +177,7 @@ endpoint de refresh rotativo, sites, `/me` e `/myself`, e cobre: conectar e
 desconectar, isolamento entre pessoas (state de outra pessoa, status e DELETE),
 renovação única com requisições simultâneas, 401 com renovação, acesso
 revogado (`needs_reauth`), 429 com nova tentativa, limite de taxa, escolha do
-site e integração desligada. Nenhum teste fala com a Atlassian de verdade.
+site e integração desligada. `fakejira_test.go` acrescenta issues com
+permissão por conta, histórico, atribuídas e busca por título; `picker_test.go`
+cobre sugestões, chave, link, texto, JQL com texto malicioso, isolamento entre
+pessoas e erros do Jira. Nenhum teste fala com a Atlassian de verdade.

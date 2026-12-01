@@ -5,6 +5,7 @@ import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
+import { IssuePickerCard } from "./issues/IssuePickerCard";
 import { SystemStatus } from "./SystemStatus";
 
 /** Lê e tira da URL o `?login_error=` que a API manda quando o login falha. */
@@ -38,6 +39,7 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
   } else {
     content = (
       <>
+        <IssuePickerCard api={api} />
         <JiraIntegration api={api} />
         <SystemStatus api={api} />
       </>

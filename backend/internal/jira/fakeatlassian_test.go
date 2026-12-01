@@ -30,6 +30,12 @@ type fakeAtlassian struct {
 	throttle     int
 	myselfCalls  int
 	noRefreshTok bool
+
+	// Issues do site falso (fakejira_test.go).
+	issues  []*fakeIssue
+	viewed  map[string][]string // conta -> chaves abertas, da mais recente
+	jqls    []string
+	jiraErr int // as próximas N chamadas de issues respondem 500
 }
 
 func newFakeAtlassian(t *testing.T) *fakeAtlassian {
@@ -72,6 +78,7 @@ func newFakeAtlassian(t *testing.T) *fakeAtlassian {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"accountId": account, "displayName": "Nome " + account, "active": true})
 	}))
+	f.issueRoutes(mux)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f
