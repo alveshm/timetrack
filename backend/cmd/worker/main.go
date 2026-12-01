@@ -1,8 +1,8 @@
-// Comando worker roda os jobs em segundo plano do Timetrack.
+// Comando worker roda os jobs em segundo plano do Timetrack, pela fila River.
 //
-// Por enquanto ele só mantém a conexão com o banco e registra um heartbeat.
-// A fila River e os jobs reais (timer esquecido, envio de worklogs, sincronização
-// do Outlook) chegam nos módulos M02, M09, M13 e M14.
+// Hoje só há o heartbeat periódico. Os jobs reais (timer esquecido, envio de
+// worklogs, sincronização do Outlook) chegam nos módulos M09, M13 e M14 e são
+// registrados em internal/queue.
 package main
 
 import (
@@ -17,9 +17,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/alveshm/timetrack/backend/internal/buildinfo"
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
+	"github.com/alveshm/timetrack/backend/internal/queue"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
 
@@ -55,6 +58,10 @@ func run() error {
 	}
 	defer pool.Close()
 
+	if err := database.RequireMigrated(ctx, pool, logger); err != nil {
+		return err
+	}
+
 	// healthy vira false quando o banco para de responder, e a sonda de
 	// liveness do contêiner reinicia o worker se isso durar.
 	var healthy atomic.Bool
@@ -68,31 +75,52 @@ func run() error {
 		}()
 		defer srv.Close()
 	}
+	go watchDatabase(ctx, pool, cfg.WorkerTick, &healthy, logger)
 
-	logger.Info("worker no ar", "tick", cfg.WorkerTick, "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
+	client, err := queue.NewWorkerClient(pool, queue.Config{
+		Logger:            logger,
+		HeartbeatInterval: cfg.WorkerTick,
+	})
+	if err != nil {
+		return err
+	}
+	if err := client.Start(ctx); err != nil {
+		return fmt.Errorf("iniciar fila: %w", err)
+	}
+	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
 
-	ticker := time.NewTicker(cfg.WorkerTick)
+	<-ctx.Done()
+	logger.Info("encerrando worker")
+
+	// Espera os jobs em andamento terminarem, até o limite do shutdown.
+	stopCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+	defer cancel()
+	return client.Stop(stopCtx)
+}
+
+// watchDatabase pinga o banco a cada intervalo e atualiza healthy.
+func watchDatabase(ctx context.Context, pool *pgxpool.Pool, every time.Duration, healthy *atomic.Bool, logger *slog.Logger) {
+	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			logger.Info("encerrando worker")
-			return nil
+			return
 		case <-ticker.C:
 			pingCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			if err := pool.Ping(pingCtx); err != nil {
+			err := pool.Ping(pingCtx)
+			cancel()
+			if err != nil && ctx.Err() == nil {
 				healthy.Store(false)
 				logger.Warn("banco indisponível", "err", err)
 			} else {
 				healthy.Store(true)
-				logger.Debug("heartbeat")
 			}
-			cancel()
 		}
 	}
 }
 
-// healthServer responde GET /healthz com 204 enquanto o último heartbeat deu
+// healthServer responde GET /healthz com 204 enquanto o último ping ao banco deu
 // certo e 503 quando não deu.
 func healthServer(addr string, healthy *atomic.Bool) *http.Server {
 	mux := http.NewServeMux()

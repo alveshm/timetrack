@@ -6,6 +6,10 @@
 #   api      produção: binário estático em distroless, sem shell, usuário nonroot
 #   worker   produção: idem, com /healthz em :8081 para a sonda do contêiner
 #
+# As duas imagens de produção trazem também o binário `migrate`. O deploy roda
+# `migrate up` com a imagem da API antes de trocar a versão dos apps, porque a
+# API e o worker recusam subir com migração pendente.
+#
 # O contexto de build é a raiz do repositório:
 #   docker build -f backend/Dockerfile --target api \
 #     --build-arg VERSION=1.2.3 --build-arg COMMIT=abc123 .
@@ -41,10 +45,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
       -X github.com/alveshm/timetrack/backend/internal/buildinfo.Commit=${COMMIT}" \
  && go build -trimpath -ldflags "$LDFLAGS" -o /out/api ./cmd/api \
  && go build -trimpath -ldflags "$LDFLAGS" -o /out/worker ./cmd/worker \
+ && go build -trimpath -ldflags "$LDFLAGS" -o /out/migrate ./cmd/migrate \
  && go build -trimpath -ldflags "-s -w" -o /out/healthcheck ./cmd/healthcheck
 
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 COPY --from=build /out/healthcheck /usr/local/bin/healthcheck
+COPY --from=build /out/migrate /usr/local/bin/migrate
 ENV APP_ENV=production LOG_LEVEL=info
 USER nonroot:nonroot
 

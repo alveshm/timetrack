@@ -28,8 +28,12 @@ setup: ## Instala as dependências de Node e Go
 ## ---------- Desenvolvimento ----------
 
 .PHONY: dev
-dev: db-up ## Sobe Postgres, API (:8080), worker e web (:5173)
+dev: db-up dev-migrate ## Sobe Postgres, aplica as migrações e roda API (:8080), worker e web (:5173)
 	@$(MAKE) --no-print-directory -j3 dev-api dev-worker dev-web
+
+.PHONY: dev-migrate
+dev-migrate: ## Aplica as migrações com o Go da máquina
+	cd $(BACKEND) && go run ./cmd/migrate up
 
 .PHONY: dev-api
 dev-api: ## Roda só a API
@@ -83,10 +87,33 @@ db-down: ## Para os contêineres (mantém os dados)
 	$(COMPOSE) down
 
 .PHONY: db-reset
-db-reset: ## Apaga só o volume do Postgres e sobe o banco de novo
+db-reset: ## Apaga só o volume do Postgres, sobe o banco de novo e aplica as migrações
 	$(COMPOSE) rm -s -f postgres
 	docker volume rm -f timetrack_postgres-data
 	$(COMPOSE) up -d --wait postgres
+	$(COMPOSE) run --rm migrate
+
+.PHONY: migrate
+migrate: ## Aplica as migrações pendentes (num contêiner, não precisa de Go)
+	$(COMPOSE) run --rm migrate
+
+.PHONY: migrate-down
+migrate-down: ## Desfaz a última migração do Timetrack
+	$(COMPOSE) run --rm migrate go run ./cmd/migrate down
+
+.PHONY: migrate-status
+migrate-status: ## Lista as migrações e o que já foi aplicado
+	$(COMPOSE) run --rm migrate go run ./cmd/migrate status
+
+.PHONY: migration
+migration: ## Cria uma migração nova: make migration name=adiciona_tabela_x
+	@test -n "$(name)" || (echo "uso: make migration name=descricao_curta" && exit 1)
+	@dir=$(BACKEND)/internal/database/migrations; \
+	last=$$(ls $$dir | sed -n 's/^\([0-9]\{5\}\)_.*/\1/p' | sort | tail -1); \
+	next=$$(printf '%05d' $$((10#$${last:-0} + 1))); \
+	file=$$dir/$${next}_$(name).sql; \
+	printf -- '-- +goose Up\n\n-- +goose Down\n' > $$file; \
+	echo "criado $$file"
 
 .PHONY: psql
 psql: ## Abre um psql no banco local
@@ -95,7 +122,7 @@ psql: ## Abre um psql no banco local
 ## ---------- Contrato ----------
 
 .PHONY: generate
-generate: ## Gera o código Go e os tipos TS a partir de api/openapi.yaml
+generate: ## Gera o código Go (oapi-codegen e sqlc) e os tipos TS
 	cd $(BACKEND) && go generate ./...
 	pnpm generate
 

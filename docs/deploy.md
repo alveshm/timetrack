@@ -57,7 +57,8 @@ O que é medido hoje:
 - memória, GC e goroutines do processo;
 - `trace_id` e `span_id` em todo log feito com o contexto da requisição.
 
-Spans do banco (pgx) e dos jobs da fila entram junto com o M02.
+Spans do banco (pgx) e dos jobs da fila ainda não existem; o banco e a fila
+chegaram no M02 e a instrumentação deles fica para quando houver queries reais.
 
 ### Ver localmente
 
@@ -161,10 +162,27 @@ e do worker sempre ligado. A API e o web escalam a zero sem uso
 [calculadora do Azure](https://azure.microsoft.com/pricing/calculator/) para a
 região escolhida.
 
+## Migrações no deploy
+
+A API e o worker recusam subir com migração pendente, então o job `deploy`
+roda as migrações antes de trocar os apps:
+
+1. Aplica o Bicep com `DEPLOY_STAGE=migrate`: o Container Apps Job
+   `caj-timetrack-stg-migrate` passa a usar a imagem nova da API, que traz o
+   binário `migrate`. Os apps não mudam.
+2. Dispara o job (`migrate up`) e espera terminar. Se falhar, o deploy para e
+   os apps continuam na versão anterior. Os logs do job ficam no Log Analytics.
+3. Aplica o Bicep com `DEPLOY_STAGE=apps` e troca api, worker e web.
+
+Para rodar na mão: `az containerapp job start -g <resource group> -n caj-timetrack-stg-migrate`.
+O `make up-prod` faz o mesmo na máquina com o serviço `migrate`.
+
+Como a versão anterior da API continua no ar enquanto o job roda, uma migração
+precisa ser compatível com o código da versão anterior (adicionar coluna ou
+tabela, sim; renomear ou apagar, só em dois deploys).
+
 ## Pendências conhecidas
 
-- **Migrações:** o M02 traz as migrações; o deploy precisa rodá-las antes de
-  trocar a API (um passo no job `deploy` ou um job do Container Apps).
 - **Rede do banco:** o Postgres aceita conexões de serviços do Azure com TLS e
   senha. Para produção, a ideia é VNet integrada com acesso privado.
 - **Segredos novos** (Jira, Entra ID, chave de cifra dos tokens) entram como

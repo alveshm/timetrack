@@ -29,6 +29,26 @@ services:
       timeout: 3s
       retries: 30
 
+  # Como no deploy: `migrate up` com a imagem da API antes de subir API e worker.
+  migrate:
+    image: ${IMAGE_PREFIX:-timetrack}-api:${IMAGE_TAG:-local}
+    # Mesmo build da API (o cache faz o segundo ser instantâneo), para a imagem
+    # existir antes deste serviço subir.
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: api
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-none}
+    entrypoint: ["migrate"]
+    command: ["up"]
+    environment: *backend-env
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   api:
     image: ${IMAGE_PREFIX:-timetrack}-api:${IMAGE_TAG:-local}
     build:
@@ -40,8 +60,8 @@ services:
         COMMIT: ${COMMIT:-none}
     environment: *backend-env
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "healthcheck", "http://127.0.0.1:8080/healthz"]
       interval: 3s
@@ -61,8 +81,8 @@ services:
       <<: *backend-env
       WORKER_TICK: 5s
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "healthcheck", "http://127.0.0.1:8081/healthz"]
       interval: 3s

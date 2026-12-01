@@ -44,9 +44,20 @@ services:
       timeout: 3s
       retries: 30
 
+  # Aplica as migrações (tabelas do Timetrack e da fila River) e sai.
+  # Para rodar de novo depois de criar uma migração: make migrate
+  migrate:
+    <<: *go-service
+    command: ["go", "run", "./cmd/migrate", "up"]
+    restart: "no"
+
   api:
     <<: *go-service
     command: ["air", "-c", "air/api.toml"]
+    # Só sobe depois que as migrações terminam com sucesso.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
       - "${API_PORT:-8080}:8080"
     healthcheck:
@@ -60,6 +71,10 @@ services:
   worker:
     <<: *go-service
     command: ["air", "-c", "air/worker.toml"]
+    # Só sobe depois que as migrações terminam com sucesso.
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
   web:
     build:

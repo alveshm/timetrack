@@ -6,7 +6,9 @@
 # Passos quando ligado:
 #   1. plataforma  garante registry, Key Vault, banco e ambiente (Bicep sem imageTag)
 #   2. imagens     compila api, worker e web e publica no registry com a tag = SHA
-#   3. deploy      aplica o Bicep com a tag nova e confere /api/v1/version
+#   3. deploy      aponta o job de migração para a imagem nova, roda `migrate up`
+#                  e espera; só então troca api, worker e web e confere
+#                  /api/v1/version (a API recusa subir com migração pendente)
 name: Deploy homologação
 
 on:
@@ -55,6 +57,7 @@ jobs:
         id: bicep
         env:
           IMAGE_TAG: ""
+          DEPLOY_STAGE: platform
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
         run: |
@@ -127,10 +130,46 @@ jobs:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Job de migração com a imagem nova
+        id: job
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          DEPLOY_STAGE: migrate
+          POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+        run: |
+          job=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name "migrate-${GITHUB_RUN_ID}" \
+            --template-file "$BICEP_FILE" \
+            --parameters "$BICEP_PARAMS" \
+            --query properties.outputs.migrateJobName.value -o tsv)
+          echo "name=$job" >> "$GITHUB_OUTPUT"
+      - name: Rodar as migrações
+        env:
+          JOB: ${{ steps.job.outputs.name }}
+        run: |
+          exec=$(az containerapp job start --resource-group "$RESOURCE_GROUP" --name "$JOB" --query name -o tsv)
+          echo "Execução $exec do job $JOB"
+          for i in $(seq 1 60); do
+            status=$(az containerapp job execution show --resource-group "$RESOURCE_GROUP" --name "$JOB" \
+              --job-execution-name "$exec" --query properties.status -o tsv)
+            case "$status" in
+              Succeeded) echo "Migrações aplicadas"; exit 0 ;;
+              Failed|Stopped|Degraded)
+                echo "::error::O job de migração terminou com $status. Os apps continuam na versão anterior; veja os logs do job $JOB no Log Analytics."
+                exit 1 ;;
+            esac
+            echo "Status: ${status:-iniciando} (tentativa $i)"
+            sleep 10
+          done
+          echo "::error::O job de migração não terminou em 10 minutos"
+          exit 1
       - name: Apps com as imagens novas
         id: bicep
         env:
           IMAGE_TAG: ${{ github.sha }}
+          DEPLOY_STAGE: apps
           POSTGRES_ADMIN_PASSWORD: ${{ secrets.POSTGRES_ADMIN_PASSWORD }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
         run: |

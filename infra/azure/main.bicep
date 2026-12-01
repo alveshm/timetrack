@@ -9,11 +9,16 @@
 //     manda os traces dos apps para o Application Insights
 //   - Container Apps api (ingress interno), worker (sem ingress) e web
 //     (ingress público, nginx que serve o frontend e encaminha /api)
+//   - Container Apps Job migrate (disparo manual), que roda `migrate up` com a
+//     imagem da API
 //   - Identidade gerenciada dos apps, com AcrPull e leitura de segredos no Key Vault
 //
-// Os apps só são criados quando imageTag vem preenchido. O workflow de deploy
-// roda este arquivo duas vezes: sem imageTag para garantir o registry, e depois
-// de publicar as imagens, com imageTag = SHA do commit.
+// O workflow de deploy roda este arquivo em três etapas (parâmetro stage):
+//   platform  sem imagens, garante registry, Key Vault, banco e ambiente
+//   migrate   aponta o job de migração para a imagem nova; o workflow dispara o
+//             job e espera terminar, sem tocar nos apps
+//   apps      troca a imagem de api, worker e web
+// A API e o worker recusam subir com migração pendente, por isso a ordem.
 
 targetScope = 'resourceGroup'
 
@@ -26,6 +31,10 @@ param location string = resourceGroup().location
 
 @description('Tag das imagens a publicar (SHA do commit). Vazio cria só a plataforma.')
 param imageTag string = ''
+
+@description('Etapa do deploy: platform (só a base), migrate (job de migração com a imagem nova) ou apps (job e apps).')
+@allowed(['platform', 'migrate', 'apps'])
+param stage string = empty(imageTag) ? 'platform' : 'apps'
 
 @description('Senha do administrador do PostgreSQL. Vem de um segredo do GitHub.')
 @secure()
@@ -50,7 +59,8 @@ var tags = {
   app: 'timetrack'
   environment: environmentName
 }
-var deployApps = !empty(imageTag)
+var deployApps = stage == 'apps' && !empty(imageTag)
+var deployMigrateJob = stage != 'platform' && !empty(imageTag)
 var apiAppName = 'ca-timetrack-${short}-api'
 
 // ---------- Logs e monitoração ----------
@@ -255,6 +265,47 @@ var identity = {
   type: 'UserAssigned'
   userAssignedIdentities: {
     '${appIdentity.id}': {}
+  }
+}
+
+// Roda `migrate up` com a imagem da API. Disparado pelo workflow de deploy entre
+// as etapas migrate e apps (az containerapp job start).
+resource migrateJob 'Microsoft.App/jobs@2024-03-01' = if (deployMigrateJob) {
+  name: 'caj-timetrack-${short}-migrate'
+  location: location
+  tags: tags
+  identity: identity
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  properties: {
+    environmentId: containerEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      triggerType: 'Manual'
+      manualTriggerConfig: {
+        parallelism: 1
+        replicaCompletionCount: 1
+      }
+      // Sem nova tentativa automática: uma migração que falhou precisa de gente olhando.
+      replicaRetryLimit: 0
+      replicaTimeout: 600
+      registries: registries
+      secrets: secrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'migrate'
+          image: '${registry.properties.loginServer}/timetrack-api:${imageTag}'
+          command: ['migrate']
+          args: ['up']
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: backendEnv
+        }
+      ]
+    }
   }
 }
 
@@ -505,3 +556,4 @@ output registryLoginServer string = registry.properties.loginServer
 output keyVaultName string = vault.name
 output webUrl string = deployApps ? 'https://${web!.properties.configuration.ingress.fqdn}' : ''
 output appInsightsName string = appInsights.name
+output migrateJobName string = deployMigrateJob ? migrateJob.name : ''

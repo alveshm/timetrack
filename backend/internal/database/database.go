@@ -1,6 +1,7 @@
 // Package database abre o pool de conexões com o PostgreSQL.
 //
-// As migrações e as queries (sqlc) chegam no módulo M02.
+// As migrações ficam em migrations/ (veja Migrator) e as queries geradas pelo
+// sqlc em internal/db.
 package database
 
 import (
