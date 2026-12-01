@@ -29,6 +29,10 @@ type Server struct {
 	users Users
 	// entries atende /time-entries (ver WithTimeEntries).
 	entries *timeEntries
+	// clock troca o relógio dos lançamentos e do timer (ver WithClock).
+	clock func() time.Time
+	// timerHub entrega as mudanças do timer em /timer/events (ver WithTimer).
+	timerHub *TimerHub
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
@@ -42,11 +46,20 @@ var _ StrictServerInterface = (*Server)(nil)
 // dependências próprias traz a sua (WithTimeEntries, por exemplo).
 type Option func(*Server)
 
+// WithClock troca o relógio usado pelos lançamentos e pelo timer (padrão
+// time.Now). Serve para testes que avançam o tempo.
+func WithClock(now func() time.Time) Option {
+	return func(s *Server) { s.clock = now }
+}
+
 // NewServer cria a implementação dos handlers.
 func NewServer(db Pinger, users Users, exposeErrors bool, opts ...Option) *Server {
 	s := &Server{db: db, users: users, exposeErrors: exposeErrors}
 	for _, o := range opts {
 		o(s)
+	}
+	if s.clock != nil && s.entries != nil {
+		s.entries.now = s.clock
 	}
 	return s
 }

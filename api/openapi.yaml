@@ -26,6 +26,8 @@ tags:
     description: Quem está logado
   - name: time-entries
     description: Lançamentos de horas (blocos do calendário)
+  - name: timer
+    description: Timer de play e pause (cada trecho vira um lançamento)
   - name: integrations
     description: Conexões da pessoa com sistemas externos (Jira)
 security:
@@ -281,6 +283,118 @@ paths:
           $ref: "#/components/responses/Conflict"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+  /timer:
+    get:
+      operationId: getTimer
+      tags: [timer]
+      summary: Estado do timer da pessoa
+      description: |
+        `running` com o trecho aberto, `paused` com a issue em que parou, ou
+        `idle`. A barra do topo carrega isto ao abrir e depois acompanha
+        `GET /timer/events`.
+      responses:
+        "200":
+          description: Estado do timer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/start:
+    post:
+      operationId: startTimer
+      tags: [timer]
+      summary: Play
+      description: |
+        Abre um trecho agora na issue (`jiraIssueKey`) ou atividade
+        (`activityId`). Com `{}`, retoma a issue do timer pausado.
+        Se outra issue estiver rodando, aquele trecho é fechado agora (pause
+        automático); se for a mesma, nada muda. Trechos com menos de 1 minuto
+        são descartados ao fechar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimerStart"
+      responses:
+        "200":
+          description: Estado do timer depois do play
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          description: |
+            `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
+            timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
+            issue e sem timer pausado.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /timer/pause:
+    post:
+      operationId: pauseTimer
+      tags: [timer]
+      summary: Pause
+      description: |
+        Fecha o trecho aberto agora; a issue continua na barra para um novo
+        play. Sem trecho aberto, devolve o estado sem mudar nada.
+      responses:
+        "200":
+          description: Estado do timer depois do pause
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/stop:
+    post:
+      operationId: stopTimer
+      tags: [timer]
+      summary: Parar
+      description: Fecha o trecho aberto, se houver, e limpa a barra.
+      responses:
+        "200":
+          description: Estado do timer depois de parar (`idle`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/events:
+    get:
+      operationId: getTimerEvents
+      tags: [timer]
+      summary: Mudanças do timer em tempo real (Server-Sent Events)
+      description: |
+        Fluxo `text/event-stream`. Logo ao conectar e a cada mudança do timer
+        da pessoa (em qualquer aba, aparelho ou pelo job de timer esquecido)
+        chega um evento `timer` cujo `data` é um `TimerState` em JSON. Um
+        comentário (`: ping`) a cada 25 s mantém a conexão viva. A API fecha o
+        fluxo depois de alguns minutos para conferir a sessão de novo; o
+        `EventSource` do navegador reconecta sozinho.
+      responses:
+        "200":
+          description: Fluxo de eventos
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
   /integrations/jira:
     get:
       operationId: getJiraConnection
@@ -704,6 +818,63 @@ components:
         endedAt:
           type: string
           format: date-time
+        description:
+          type: string
+          maxLength: 2000
+    TimerStatus:
+      type: string
+      enum: [idle, running, paused]
+    TimerState:
+      type: object
+      required: [status, description, accumulatedSec, serverTime]
+      properties:
+        status:
+          $ref: "#/components/schemas/TimerStatus"
+        jiraIssue:
+          $ref: "#/components/schemas/TimeEntryIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        description:
+          type: string
+        entry:
+          $ref: "#/components/schemas/TimeEntry"
+        sessionStartedAt:
+          type: string
+          format: date-time
+          description: Primeiro play nesta issue desde o último parar ou troca de issue.
+        accumulatedSec:
+          type: integer
+          format: int64
+          description: |
+            Segundos dos trechos já fechados desta sessão, sem o trecho que está
+            rodando. Tempo corrido na barra = accumulatedSec + (agora - entry.startedAt).
+        serverTime:
+          type: string
+          format: date-time
+          description: Hora do servidor na resposta, para corrigir o relógio do navegador.
+        forgottenAt:
+          type: string
+          format: date-time
+          description: O trecho atual passou do limite de timer esquecido e a pessoa foi avisada.
+        autoPausedAt:
+          type: string
+          format: date-time
+          description: O sistema fechou o trecho no fim do dia; vale revisar o bloco no calendário.
+        discardedShortSegment:
+          type: boolean
+          description: Só em respostas de play, pause e parar. O trecho fechado tinha menos de 1 minuto e foi descartado.
+    TimerStart:
+      type: object
+      description: |
+        Informe `jiraIssueKey` ou `activityId`, ou nenhum (`{}`) para retomar
+        o timer pausado.
+      properties:
+        jiraIssueKey:
+          type: string
+          example: PROJ-123
+        activityId:
+          type: string
+          format: uuid
         description:
           type: string
           maxLength: 2000

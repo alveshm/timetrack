@@ -29,7 +29,8 @@ enxerga só os lançamentos da pessoa logada; mutações precisam de `X-CSRF-Tok
   `activity_unknown` / `activity_inactive`).
 - **Aprovado não muda**: PATCH e DELETE de bloco `approved` dão 409 `locked`.
 - **Timer rodando** (`endedAt` vazio) aceita troca de issue, descrição e
-  início, mas o fim só muda pelas rotas de timer (M09): 409 `timer_running`.
+  início, mas o fim só muda pelas rotas de timer (ver [timer.md](timer.md)):
+  409 `timer_running`.
 
 ## Concorrência: `If-Match`
 

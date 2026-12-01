@@ -27,6 +27,9 @@ type Config struct {
 	ShutdownTimeout time.Duration
 	// WorkerTick é o intervalo do job periódico de heartbeat do worker.
 	WorkerTick time.Duration
+	// TimerForgottenAfter é quanto um trecho do timer pode rodar antes de o
+	// worker avisar a pessoa de que talvez ela tenha esquecido o timer.
+	TimerForgottenAfter time.Duration
 	// HealthAddr é onde o worker responde /healthz para a sonda do contêiner.
 	// Vazio desliga.
 	HealthAddr string
@@ -61,6 +64,12 @@ func load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.WorkerTick, err = parseDuration("WORKER_TICK", get("WORKER_TICK", "30s")); err != nil {
 		return Config{}, err
+	}
+	if cfg.TimerForgottenAfter, err = parseDuration("TIMER_FORGOTTEN_AFTER", get("TIMER_FORGOTTEN_AFTER", "4h")); err != nil {
+		return Config{}, err
+	}
+	if cfg.TimerForgottenAfter <= 0 {
+		return Config{}, fmt.Errorf("TIMER_FORGOTTEN_AFTER precisa ser positivo")
 	}
 	if cfg.Env != "development" && strings.Contains(cfg.DatabaseURL, "timetrack:timetrack@") {
 		return Config{}, fmt.Errorf("DATABASE_URL usa a senha de desenvolvimento em APP_ENV=%s", cfg.Env)

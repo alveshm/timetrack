@@ -43,6 +43,34 @@ type app struct {
 	pool   *pgxpool.Pool
 	srv    *httptest.Server
 	router routers.Router
+	// clock é o relógio da API (lançamentos e timer); começa agora.
+	clock *clock
+	// hub alimenta GET /timer/events.
+	hub *api.TimerHub
+}
+
+// clock é um relógio que o teste avança.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Set(t time.Time) {
+	c.mu.Lock()
+	c.now = t
+	c.mu.Unlock()
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
 }
 
 func newApp(t *testing.T) *app {
@@ -56,11 +84,19 @@ func newApp(t *testing.T) *app {
 		SessionMaxAge:           24 * time.Hour,
 		DefaultOrganizationName: "Empresa",
 	}
-	a := &app{t: t, pool: pool}
+	a := &app{t: t, pool: pool, clock: &clock{now: time.Now()}}
+	a.hub = api.NewTimerHub(pool.Config().ConnConfig, logger)
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	go a.hub.Run(hubCtx)
 	a.srv = httptest.NewServer(httpserver.New(logger,
-		api.NewServer(pool, db.New(pool), true, api.WithTimeEntries(pool, nil)),
+		api.NewServer(pool, db.New(pool), true,
+			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)),
 		auth.New(cfg, pool, logger)))
-	t.Cleanup(a.srv.Close)
+	t.Cleanup(func() {
+		stopHub()
+		a.srv.Close()
+		<-a.hub.Done()
+	})
 
 	spec, err := api.GetSwagger()
 	if err != nil {
@@ -599,7 +635,7 @@ func TestApprovedEntriesAndRunningTimer(t *testing.T) {
 }
 
 // TestContractCoverage confere que cada resposta que o contrato declara para
-// /time-entries apareceu em algum teste acima (e passou pela validação do
+// /time-entries e /timer apareceu em algum teste acima (e passou pela validação do
 // contrato). Roda por último; com -run parcial, é pulado.
 func TestContractCoverage(t *testing.T) {
 	coverage.Lock()
@@ -615,7 +651,7 @@ func TestContractCoverage(t *testing.T) {
 	}
 	var missing []string
 	for path, item := range spec.Paths.Map() {
-		if !strings.HasPrefix(path, "/time-entries") {
+		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/timer") {
 			continue
 		}
 		for _, op := range item.Operations() {
@@ -641,6 +677,8 @@ var scenarios = []string{
 	"TestTimeEntryLifecycle", "TestTimeEntryValidation", "TestTimeEntriesDoNotOverlap",
 	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
 	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
+	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
+	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.

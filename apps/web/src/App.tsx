@@ -6,6 +6,8 @@ import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
 import { SystemStatus } from "./SystemStatus";
+import { TimerBar } from "./timer/TimerBar";
+import type { OpenTimerEvents } from "./timer/timerState";
 
 /** Lê e tira da URL o `?login_error=` que a API manda quando o login falha. */
 function useLoginError() {
@@ -19,7 +21,15 @@ function useLoginError() {
   return error;
 }
 
-export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImpl?: typeof fetch }) {
+export function App({
+  api = defaultApi,
+  fetchImpl,
+  openTimerEvents,
+}: {
+  api?: ApiClient;
+  fetchImpl?: typeof fetch;
+  openTimerEvents?: OpenTimerEvents;
+}) {
   const session = useSession(api);
   const loginError = useLoginError();
 
@@ -53,6 +63,7 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
         </div>
         {session.data && <UserMenu me={session.data} fetchImpl={fetchImpl} />}
       </header>
+      {session.data && <TimerBar api={api} openEvents={openTimerEvents} />}
       <main>{content}</main>
     </div>
   );
