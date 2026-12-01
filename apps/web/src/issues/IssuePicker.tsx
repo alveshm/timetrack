@@ -2,6 +2,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ApiClient, JiraIssue, JiraIssuePicker } from "@timetrack/api-client";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api as defaultApi } from "../api/client";
+import { CreateIssueForm } from "./CreateIssueForm";
 
 /** Espera depois da última tecla antes de buscar no Jira. */
 export const SEARCH_DEBOUNCE_MS = 250;
@@ -89,12 +90,15 @@ export type IssuePickerProps = {
   /** Endereço para conectar o Jira, mostrado quando a pessoa não conectou. */
   connectHref?: string;
   autoFocus?: boolean;
+  /** Oferece criar a issue no Jira quando a busca é por texto (padrão: sim). */
+  allowCreate?: boolean;
 };
 
 /**
  * Seletor de issue do Jira para um bloco. Ao abrir mostra as recentes e as
  * atribuídas à pessoa; ao digitar busca por chave (PROJ-123), por texto no
- * título ou pelo link colado de uma issue.
+ * título ou pelo link colado de uma issue. Numa busca por texto ou chave, a
+ * última opção é criar a issue no Jira com o texto digitado como resumo.
  */
 export function IssuePicker({
   api = defaultApi,
@@ -103,6 +107,7 @@ export function IssuePicker({
   label = "Issue do Jira",
   connectHref,
   autoFocus,
+  allowCreate = true,
 }: IssuePickerProps) {
   const id = useId();
   const listId = `${id}-list`;
@@ -110,6 +115,9 @@ export function IssuePicker({
   const [text, setText] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  // Texto que virou resumo da issue a criar; null com o formulário fechado.
+  const [creating, setCreating] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const typed = text.trim();
   const q = useDebounced(typed, SEARCH_DEBOUNCE_MS);
 
@@ -127,12 +135,22 @@ export function IssuePicker({
   const sections = useMemo(() => sectionsOf(current, q), [current, q]);
   const options = useMemo(() => sections.flatMap((s) => s.issues), [sections]);
   const pending = typed !== q || (isFetching && !current);
+  // A opção de criar entra depois das issues, quando a busca por texto ou chave terminou.
+  const canCreate = allowCreate && !!q && !!current && !pending && current.match !== "link";
+  const total = options.length + (canCreate ? 1 : 0);
+  const createIndex = canCreate ? options.length : -1;
 
   useEffect(() => setActive(0), [q, current]);
 
-  function choose(issue: JiraIssue) {
+  function choose(issue: JiraIssue, note: string | null = null) {
     onChange(issue);
+    setNotice(note);
     setText("");
+    setOpen(false);
+  }
+
+  function startCreate() {
+    setCreating(q);
     setOpen(false);
   }
 
@@ -140,12 +158,15 @@ export function IssuePicker({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       if (!open) setOpen(true);
-      else if (options.length) setActive((a) => (a + 1) % options.length);
+      else if (total) setActive((a) => (a + 1) % total);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      if (options.length) setActive((a) => (a - 1 + options.length) % options.length);
+      if (total) setActive((a) => (a - 1 + total) % total);
     } else if (e.key === "Enter") {
-      if (open && options[active] && !pending) {
+      if (open && active === createIndex) {
+        e.preventDefault();
+        startCreate();
+      } else if (open && options[active] && !pending) {
         e.preventDefault();
         choose(options[active]);
       }
@@ -167,6 +188,7 @@ export function IssuePicker({
             className="button"
             onClick={() => {
               onChange(null);
+              setNotice(null);
               setOpen(true);
               setTimeout(() => inputRef.current?.focus());
             }}
@@ -174,6 +196,32 @@ export function IssuePicker({
             Trocar
           </button>
         </div>
+        {notice && (
+          <p className="muted" role="status">
+            {notice}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  if (creating !== null) {
+    return (
+      <div className="issue-picker">
+        <span className="issue-picker-label">{label}</span>
+        <CreateIssueForm
+          api={api}
+          initialSummary={creating}
+          onCreated={({ issue, notice }) => {
+            setCreating(null);
+            choose(issue, notice);
+          }}
+          onCancel={() => {
+            setCreating(null);
+            setOpen(true);
+            setTimeout(() => inputRef.current?.focus());
+          }}
+        />
       </div>
     );
   }
@@ -195,7 +243,7 @@ export function IssuePicker({
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={open && options[active] ? `${id}-opt-${active}` : undefined}
+        aria-activedescendant={open && active < total ? `${id}-opt-${active}` : undefined}
         autoComplete="off"
         autoFocus={autoFocus}
         placeholder="Chave (PROJ-123), texto ou link da issue"
@@ -258,6 +306,19 @@ export function IssuePicker({
                   </ul>
                 </li>
               ))}
+            {!error && canCreate && (
+              <li
+                id={`${id}-opt-${createIndex}`}
+                role="option"
+                aria-selected={active === createIndex}
+                className={active === createIndex ? "issue-option issue-create-option active" : "issue-option issue-create-option"}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(createIndex)}
+                onClick={startCreate}
+              >
+                + Criar issue “{q}”
+              </li>
+            )}
           </ul>
         </div>
       )}

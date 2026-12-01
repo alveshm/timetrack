@@ -353,6 +353,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/jira/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Projetos onde a pessoa pode criar issues
+         * @description Lista, com a conta Jira da pessoa, os projetos onde ela pode criar
+         *     issues e os tipos de cada um (sem subtarefas, que precisam de uma
+         *     issue-pai). Traz até 50 projetos por nome; com mais que isso, use `q`.
+         *
+         */
+        get: operations["listJiraProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jira/issues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Criar issue no Jira
+         * @description Cria a issue no Jira com a conta da própria pessoa (ela fica como
+         *     relatora e, com `assignToMe`, como responsável) e grava a issue na
+         *     cópia local, para os lançamentos apontarem para ela. Com
+         *     `startTimer`, já dá play no timer na issue criada.
+         *
+         *     Antes de criar, confere os campos obrigatórios do tipo no projeto. Se
+         *     houver campo obrigatório que o formulário não tem (campo
+         *     customizado), nada é criado e a resposta 422 traz `createUrl`, que
+         *     abre a criação no próprio Jira com projeto, tipo e resumo preenchidos.
+         *
+         */
+        post: operations["createJiraIssue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/activities": {
         parameters: {
             query?: never;
@@ -671,6 +723,57 @@ export interface components {
              * @example https://empresa.atlassian.net/browse/PROJ-123
              */
             url: string;
+        };
+        JiraProjectList: {
+            projects: components["schemas"]["JiraProject"][];
+        };
+        JiraProject: {
+            /** @example 10100 */
+            id: string;
+            /** @example PROJ */
+            key: string;
+            name: string;
+            issueTypes: components["schemas"]["JiraIssueType"][];
+        };
+        JiraIssueType: {
+            /** @example 10001 */
+            id: string;
+            /** @example Tarefa */
+            name: string;
+        };
+        JiraIssueCreate: {
+            /** @example PROJ */
+            projectKey: string;
+            issueTypeId: string;
+            /** @description Uma linha só. */
+            summary: string;
+            /** @description Texto simples; cada linha vira um parágrafo no Jira. */
+            description?: string;
+            /** @default true */
+            assignToMe: boolean;
+            /**
+             * @description Dá play no timer na issue criada.
+             * @default false
+             */
+            startTimer: boolean;
+        };
+        JiraIssueCreated: {
+            issue: components["schemas"]["JiraIssue"];
+            /** @description A issue ficou atribuída à pessoa. Fica false quando ela não pediu,
+             *     ou quando o Jira não deixou (sem permissão de atribuir no projeto).
+             *      */
+            assigned: boolean;
+            timer?: components["schemas"]["TimerState"];
+            timerError?: components["schemas"]["Error"];
+        };
+        JiraCreateError: {
+            code: string;
+            message: string;
+            /** @description Nomes dos campos obrigatórios que o formulário não tem. */
+            fields?: string[];
+            /** @description Link da criação no Jira, com projeto, tipo e resumo preenchidos. */
+            createUrl?: string;
+            jiraMessages?: string[];
         };
         /**
          * @description `new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída).
@@ -1479,6 +1582,111 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description O Jira não respondeu ou respondeu com erro */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listJiraProjects: {
+        parameters: {
+            query?: {
+                /** @description Filtra pelo nome ou pela chave do projeto. */
+                q?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Projetos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraProjectList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description O Jira não está pronto para a pessoa: `jira_not_configured`,
+             *     `jira_not_connected` ou `jira_needs_reauth`.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description O Jira não respondeu ou respondeu com erro */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createJiraIssue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JiraIssueCreate"];
+            };
+        };
+        responses: {
+            /** @description Issue criada */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraIssueCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            /** @description O Jira não está pronto para a pessoa: `jira_not_configured`,
+             *     `jira_not_connected` ou `jira_needs_reauth`.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nada foi criado. `jira_project_unknown`: o projeto ou o tipo não
+             *     existe, ou a pessoa não pode criar issues nele.
+             *     `jira_required_fields`: o projeto exige campos que o formulário não
+             *     tem (`fields` e `createUrl`). `jira_rejected`: o Jira recusou a
+             *     issue (`jiraMessages` traz as mensagens dele).
+             *      */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraCreateError"];
                 };
             };
             /** @description O Jira não respondeu ou respondeu com erro */
