@@ -63,7 +63,8 @@ func newApp(t *testing.T, tweak func(*config.Jira)) *app {
 	}
 	a.jira = svc
 	authCfg := config.Auth{
-		Mode:                    config.AuthModeDev,
+		PasswordLogin:           true,
+		SignupEnabled:           true,
 		PublicURL:               "http://horas.test",
 		SessionIdleTimeout:      time.Hour,
 		SessionMaxAge:           24 * time.Hour,
@@ -84,7 +85,7 @@ type browser struct {
 	me     api.Me
 }
 
-// login entra pelo formulário de desenvolvimento e lê /me.
+// login cria uma conta com e-mail e senha (que já entra) e lê /me.
 func (a *app) login(email string) *browser {
 	a.t.Helper()
 	jar, _ := cookiejar.New(nil)
@@ -92,11 +93,11 @@ func (a *app) login(email string) *browser {
 		Jar:           jar,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-	form := url.Values{"email": {email}, "name": {email}, "role": {"member"}}
-	res := b.do(http.MethodPost, "/api/v1/auth/dev-login", strings.NewReader(form.Encode()),
-		map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
-	if res.StatusCode != http.StatusSeeOther {
-		a.t.Fatalf("dev-login: %d", res.StatusCode)
+	body := `{"email":"` + email + `","name":"` + email + `","password":"senha-de-teste"}`
+	res := b.do(http.MethodPost, "/api/v1/auth/signup", strings.NewReader(body),
+		map[string]string{"Content-Type": "application/json"})
+	if res.StatusCode != http.StatusCreated {
+		a.t.Fatalf("signup: %d", res.StatusCode)
 	}
 	b.decode(b.do(http.MethodGet, "/api/v1/me", nil, nil), http.StatusOK, &b.me)
 	return b

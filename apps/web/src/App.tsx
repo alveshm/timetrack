@@ -39,7 +39,7 @@ export function App({ api = defaultApi, fetchImpl }: { api?: ApiClient; fetchImp
     );
   } else if (!session.data) {
     const returnTo = window.location.pathname + window.location.search;
-    content = <LoginPage error={loginError} returnTo={returnTo} />;
+    content = <LoginPage error={loginError} returnTo={returnTo} fetchImpl={fetchImpl} />;
   } else if (path.startsWith("/admin")) {
     content = <AdminPage api={api} me={session.data} />;
   } else if (path.startsWith("/aprovacao")) {

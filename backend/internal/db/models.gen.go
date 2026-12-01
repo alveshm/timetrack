@@ -185,4 +185,7 @@ type User struct {
 	Active         bool
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	PasswordHash   *string
+	FailedLogins   int32
+	LockedUntil    *time.Time
 }

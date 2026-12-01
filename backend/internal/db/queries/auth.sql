@@ -8,10 +8,6 @@ VALUES (@name, @default_timezone, @entra_tenant_id)
 ON CONFLICT (entra_tenant_id) DO UPDATE SET entra_tenant_id = EXCLUDED.entra_tenant_id
 RETURNING *;
 
--- name: LockOrganization :exec
--- Serializa o primeiro acesso de pessoas da mesma organização (quem é o primeiro admin).
-SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg('organization_id')::text, 0));
-
 -- name: CountUsersInOrganization :one
 SELECT count(*) FROM users WHERE organization_id = @organization_id;
 
@@ -78,3 +74,44 @@ RETURNING *;
 
 -- name: DeleteExpiredLoginRequests :execrows
 DELETE FROM login_requests WHERE expires_at <= now();
+
+-- name: GetUserForPasswordLogin :one
+-- Pessoa pelo e-mail para o login com senha (e-mail é único por organização;
+-- o sistema tem uma organização só, então pega a mais antiga se houver mais).
+SELECT u.* FROM users u
+JOIN organizations o ON o.id = u.organization_id
+WHERE lower(u.email) = lower(@email)
+ORDER BY o.created_at, u.created_at
+LIMIT 1;
+
+-- name: RecordFailedLogin :one
+-- Conta uma senha errada e trava o login quando passa do limite.
+UPDATE users
+SET failed_logins = failed_logins + 1,
+    locked_until = CASE WHEN failed_logins + 1 >= sqlc.arg('max_attempts')::int
+                        THEN sqlc.arg('locked_until')::timestamptz
+                        ELSE locked_until END
+WHERE id = @id
+RETURNING failed_logins, locked_until;
+
+-- name: RecordSuccessfulLogin :exec
+UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = @id;
+
+-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = @password_hash WHERE id = @id;
+
+-- name: GetDefaultOrganization :one
+-- O sistema atende uma empresa só: a organização padrão é a mais antiga.
+SELECT * FROM organizations ORDER BY created_at, id LIMIT 1;
+
+-- name: ClaimOrganizationForTenant :one
+-- No primeiro login Microsoft, liga o tenant à organização padrão se ela ainda
+-- não tem tenant (por exemplo, criada por um cadastro com senha).
+UPDATE organizations
+SET entra_tenant_id = @entra_tenant_id
+WHERE id = (SELECT id FROM organizations WHERE entra_tenant_id IS NULL ORDER BY created_at, id LIMIT 1)
+RETURNING *;
+
+-- name: LockOrganizations :exec
+-- Serializa o primeiro acesso (quem cria a organização e quem vira o primeiro admin).
+SELECT pg_advisory_xact_lock(7370646);
