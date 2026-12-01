@@ -72,14 +72,24 @@ func run() error {
 		return err
 	}
 
+	// O hub do timer escuta o Postgres e alimenta GET /timer/events. Ele para
+	// quando o servidor começa a encerrar, fechando os fluxos abertos para o
+	// Shutdown não esperar por eles.
+	timerHub := api.NewTimerHub(pool.Config().ConnConfig, logger)
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	defer stopHub()
+	go timerHub.Run(hubCtx)
+
 	srv := &http.Server{
 		Addr: cfg.HTTPAddr,
 		Handler: httpserver.New(logger,
-			api.NewServer(pool, db.New(pool), cfg.Env == "development", api.WithTimeEntries(pool, nil)).WithJira(jiraSvc),
+			api.NewServer(pool, db.New(pool), cfg.Env == "development",
+				api.WithTimeEntries(pool, nil), api.WithTimer(timerHub)).WithJira(jiraSvc),
 			auth.New(authCfg, pool, logger),
 			jiraSvc),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	srv.RegisterOnShutdown(stopHub)
 
 	errCh := make(chan error, 1)
 	go func() {

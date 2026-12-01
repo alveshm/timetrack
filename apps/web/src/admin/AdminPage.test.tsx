@@ -36,6 +36,7 @@ function fakeApi(who: Me = me) {
     if (path === "/me") return json(who);
     if (path === "/health") return json({ status: "ok", checks: {} });
     if (path === "/version") return json({ version: "dev", commit: "x" });
+    if (path === "/timer") return json({ status: "idle", description: "", accumulatedSec: 0, serverTime: new Date().toISOString() });
     if (path === "/activities" && req.method === "GET") return json({ items: activities });
     if (path === "/activities" && req.method === "POST") {
       if (activities.some((a) => a.name === body.name)) {

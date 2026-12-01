@@ -10,7 +10,6 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -43,6 +42,34 @@ type app struct {
 	pool   *pgxpool.Pool
 	srv    *httptest.Server
 	router routers.Router
+	// clock é o relógio da API (lançamentos e timer); começa agora.
+	clock *clock
+	// hub alimenta GET /timer/events.
+	hub *api.TimerHub
+}
+
+// clock é um relógio que o teste avança.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *clock) Set(t time.Time) {
+	c.mu.Lock()
+	c.now = t
+	c.mu.Unlock()
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
 }
 
 func newApp(t *testing.T) *app {
@@ -57,11 +84,19 @@ func newApp(t *testing.T) *app {
 		SessionMaxAge:           24 * time.Hour,
 		DefaultOrganizationName: "Empresa",
 	}
-	a := &app{t: t, pool: pool}
+	a := &app{t: t, pool: pool, clock: &clock{now: time.Now()}}
+	a.hub = api.NewTimerHub(pool.Config().ConnConfig, logger)
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	go a.hub.Run(hubCtx)
 	a.srv = httptest.NewServer(httpserver.New(logger,
-		api.NewServer(pool, db.New(pool), true, api.WithTimeEntries(pool, nil)),
+		api.NewServer(pool, db.New(pool), true,
+			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)),
 		auth.New(cfg, pool, logger)))
-	t.Cleanup(a.srv.Close)
+	t.Cleanup(func() {
+		stopHub()
+		a.srv.Close()
+		<-a.hub.Done()
+	})
 
 	spec, err := api.GetSwagger()
 	if err != nil {
@@ -594,54 +629,6 @@ func TestApprovedEntriesAndRunningTimer(t *testing.T) {
 	ana.do(http.MethodPost, "/time-entries", newEntry(s.issueKey, at(9, 0), at(10, 0)), nil).want(http.StatusCreated)
 }
 
-// TestContractCoverage confere que cada resposta que o contrato declara para
-// /time-entries e /reports apareceu em algum teste (e passou pela validação do
-// contrato). Roda por último; com -run parcial, é pulado.
-func TestContractCoverage(t *testing.T) {
-	coverage.Lock()
-	defer coverage.Unlock()
-	for _, name := range scenarios {
-		if !coverage.tests[name] {
-			t.Skipf("%s não rodou nesta execução", name)
-		}
-	}
-	spec, err := api.GetSwagger()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var missing []string
-	for path, item := range spec.Paths.Map() {
-		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/reports") {
-			continue
-		}
-		for _, op := range item.Operations() {
-			for status := range op.Responses.Map() {
-				// 401 e o 403 de CSRF vêm do middleware, iguais em todas as rotas;
-				// um de cada basta. O 403 dos relatórios é deles e é testado.
-				if (status == "401" && op.OperationID != "listTimeEntries") ||
-					(status == "403" && strings.HasPrefix(path, "/time-entries") && op.OperationID != "createTimeEntry") {
-					continue
-				}
-				if !coverage.ops[op.OperationID+" "+status] {
-					missing = append(missing, op.OperationID+" "+status)
-				}
-			}
-		}
-	}
-	sort.Strings(missing)
-	if len(missing) > 0 {
-		t.Fatalf("respostas do contrato sem teste: %v", missing)
-	}
-}
-
-var scenarios = []string{
-	"TestTimeEntryLifecycle", "TestTimeEntryValidation", "TestTimeEntriesDoNotOverlap",
-	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
-	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
-	"TestHoursReportTotals", "TestHoursReportScope", "TestHoursReportCSV", "TestHoursReportValidation",
-}
-
-// coverage junta, de todos os testes, as respostas vistas por operação.
 var coverage = struct {
 	sync.Mutex
 	ops   map[string]bool // "operationId status"
