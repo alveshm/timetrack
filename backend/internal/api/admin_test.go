@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -37,7 +36,8 @@ func newTestApp(t *testing.T) *testApp {
 	pool := testdb.New(t)
 	logger := testdb.Logger()
 	cfg := config.Auth{
-		Mode:                    config.AuthModeDev,
+		PasswordLogin:           true,
+		SignupEnabled:           true,
 		PublicURL:               "http://horas.test",
 		SessionIdleTimeout:      time.Hour,
 		SessionMaxAge:           24 * time.Hour,
@@ -56,21 +56,20 @@ type client struct {
 	me   api.Me
 }
 
-// login entra pelo formulário de desenvolvimento. role vazio mantém o papel do banco.
+// login entra com uma conta de e-mail e senha (criada na primeira vez). A
+// primeira pessoa da organização vira admin; role, se não vazio, troca o papel
+// no banco antes de ler /me.
 func (a *testApp) login(email, role string) *client {
 	a.t.Helper()
 	jar, _ := cookiejar.New(nil)
 	c := &client{t: a.t, app: a, http: &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}}
-	form := url.Values{"email": {email}, "name": {email}, "role": {role}}
-	res, err := c.http.Post(a.srv.URL+"/api/v1/auth/dev-login", "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
-	if err != nil {
-		a.t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != http.StatusSeeOther {
-		a.t.Fatalf("login de %s: status %d", email, res.StatusCode)
+	signInForTest(a.t, c.http, a.srv.URL, email)
+	if role != "" {
+		if _, err := a.pool.Exec(context.Background(), "UPDATE users SET role = $1 WHERE lower(email) = lower($2)", role, email); err != nil {
+			a.t.Fatal(err)
+		}
 	}
 	if status := c.call(http.MethodGet, "/me", nil, &c.me); status != http.StatusOK {
 		a.t.Fatalf("GET /me: status %d", status)

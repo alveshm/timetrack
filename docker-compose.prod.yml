@@ -15,15 +15,13 @@ x-backend-env: &backend-env
   # Senha só deste compose. Fora de development a senha de desenvolvimento é recusada.
   DATABASE_URL: postgres://timetrack:prod-local@postgres:5432/timetrack?sslmode=disable
   OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
-  # Fora de development a API exige o login com o Entra ID. Os valores padrão
-  # são fictícios: a API sobe (a Microsoft só é consultada no primeiro login),
-  # mas o login não funciona. Para testar de verdade, exporte ENTRA_* de um
-  # registro de app com https://localhost:8088/api/v1/auth/callback cadastrado
-  # e abra o site por HTTPS (o cookie é Secure).
-  PUBLIC_URL: ${PROD_PUBLIC_URL:-https://localhost:8088}
-  ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-00000000-0000-0000-0000-000000000000}
-  ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-exemplo}
-  ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-exemplo}
+  # Login com e-mail e senha em http://localhost:8088 (http só é aceito fora
+  # de development porque é localhost). Para testar a conta Microsoft, exporte
+  # ENTRA_TENANT_ID, ENTRA_CLIENT_ID e ENTRA_CLIENT_SECRET.
+  PUBLIC_URL: ${PROD_PUBLIC_URL:-http://localhost:8088}
+  ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+  ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+  ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:-}
 
 services:
   postgres:
