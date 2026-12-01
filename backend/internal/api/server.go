@@ -23,10 +23,20 @@ type Users interface {
 	GetUserWithOrganization(ctx context.Context, id uuid.UUID) (db.GetUserWithOrganizationRow, error)
 }
 
+// Store é o banco com transações. *pgxpool.Pool satisfaz; as rotas de
+// atividades e administração precisam dele.
+type Store interface {
+	db.DBTX
+	Begin(ctx context.Context) (pgx.Tx, error)
+}
+
 // Server implementa StrictServerInterface.
 type Server struct {
 	db    Pinger
 	users Users
+	// store é o mesmo db quando ele aceita queries e transações (o pool da
+	// API). Fica nil em testes que só usam o health check.
+	store Store
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
@@ -36,7 +46,11 @@ var _ StrictServerInterface = (*Server)(nil)
 
 // NewServer cria a implementação dos handlers.
 func NewServer(db Pinger, users Users, exposeErrors bool) *Server {
-	return &Server{db: db, users: users, exposeErrors: exposeErrors}
+	s := &Server{db: db, users: users, exposeErrors: exposeErrors}
+	if st, ok := db.(Store); ok {
+		s.store = st
+	}
+	return s
 }
 
 // GetMe devolve a pessoa da sessão. Lê só pelo UserID da sessão: não há

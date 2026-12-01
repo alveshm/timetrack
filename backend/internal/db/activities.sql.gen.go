@@ -38,6 +38,31 @@ func (q *Queries) CreateActivity(ctx context.Context, arg CreateActivityParams) 
 	return i, err
 }
 
+const getActivity = `-- name: GetActivity :one
+SELECT id, organization_id, name, billable, active, created_at, updated_at FROM activities
+WHERE organization_id = $1 AND id = $2
+`
+
+type GetActivityParams struct {
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+func (q *Queries) GetActivity(ctx context.Context, arg GetActivityParams) (Activity, error) {
+	row := q.db.QueryRow(ctx, getActivity, arg.OrganizationID, arg.ID)
+	var i Activity
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Billable,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listActiveActivities = `-- name: ListActiveActivities :many
 SELECT id, organization_id, name, billable, active, created_at, updated_at FROM activities
 WHERE organization_id = $1 AND active
@@ -70,4 +95,78 @@ func (q *Queries) ListActiveActivities(ctx context.Context, organizationID uuid.
 		return nil, err
 	}
 	return items, nil
+}
+
+const listActivities = `-- name: ListActivities :many
+SELECT id, organization_id, name, billable, active, created_at, updated_at FROM activities
+WHERE organization_id = $1
+ORDER BY name
+`
+
+// Todas as atividades da organização, ativas ou não (tela de admin).
+func (q *Queries) ListActivities(ctx context.Context, organizationID uuid.UUID) ([]Activity, error) {
+	rows, err := q.db.Query(ctx, listActivities, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Activity{}
+	for rows.Next() {
+		var i Activity
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrganizationID,
+			&i.Name,
+			&i.Billable,
+			&i.Active,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateActivity = `-- name: UpdateActivity :one
+UPDATE activities
+SET name = coalesce($1, name),
+    billable = coalesce($2, billable),
+    active = coalesce($3, active)
+WHERE organization_id = $4 AND id = $5
+RETURNING id, organization_id, name, billable, active, created_at, updated_at
+`
+
+type UpdateActivityParams struct {
+	Name           *string
+	Billable       *bool
+	Active         *bool
+	OrganizationID uuid.UUID
+	ID             uuid.UUID
+}
+
+// Só os campos não nulos mudam. Filtra pela organização da sessão.
+func (q *Queries) UpdateActivity(ctx context.Context, arg UpdateActivityParams) (Activity, error) {
+	row := q.db.QueryRow(ctx, updateActivity,
+		arg.Name,
+		arg.Billable,
+		arg.Active,
+		arg.OrganizationID,
+		arg.ID,
+	)
+	var i Activity
+	err := row.Scan(
+		&i.ID,
+		&i.OrganizationID,
+		&i.Name,
+		&i.Billable,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
