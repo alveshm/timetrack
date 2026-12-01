@@ -6,6 +6,7 @@ import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
+import { IssuePickerCard } from "./issues/IssuePickerCard";
 import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 import { TimerBar } from "./timer/TimerBar";
@@ -53,6 +54,7 @@ export function App({
   } else {
     content = (
       <>
+        <IssuePickerCard api={api} />
         <JiraIntegration api={api} />
         <SystemStatus api={api} />
       </>

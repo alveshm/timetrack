@@ -15,6 +15,8 @@ type JiraIntegration interface {
 	Status(ctx context.Context, userID uuid.UUID) (jira.Status, error)
 	Verify(ctx context.Context, p auth.Principal) (jira.Status, error)
 	Disconnect(ctx context.Context, p auth.Principal) error
+	// Picker monta o seletor de issues (M08).
+	Picker(ctx context.Context, p auth.Principal, q string, limit int) (jira.PickerResult, error)
 }
 
 // WithJira liga a integração com o Jira aos handlers.

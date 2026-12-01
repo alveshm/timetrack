@@ -517,7 +517,7 @@ func TestNotConfigured(t *testing.T) {
 
 func TestRoutesNeedSession(t *testing.T) {
 	a := newApp(t, nil)
-	for _, path := range []string{"/api/v1/integrations/jira", jira.ConnectPath, "/api/v1/integrations/jira/callback?state=x&code=y"} {
+	for _, path := range []string{"/api/v1/integrations/jira", "/api/v1/jira/issues/picker?q=PROJ-1", jira.ConnectPath, "/api/v1/integrations/jira/callback?state=x&code=y"} {
 		res, err := http.Get(a.srv.URL + path)
 		if err != nil {
 			t.Fatal(err)
