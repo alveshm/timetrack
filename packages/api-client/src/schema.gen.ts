@@ -151,6 +151,122 @@ export interface paths {
         patch: operations["updateTimeEntry"];
         trace?: never;
     };
+    "/timer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado do timer da pessoa
+         * @description `running` com o trecho aberto, `paused` com a issue em que parou, ou
+         *     `idle`. A barra do topo carrega isto ao abrir e depois acompanha
+         *     `GET /timer/events`.
+         *
+         */
+        get: operations["getTimer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play
+         * @description Abre um trecho agora na issue (`jiraIssueKey`) ou atividade
+         *     (`activityId`). Com `{}`, retoma a issue do timer pausado.
+         *     Se outra issue estiver rodando, aquele trecho é fechado agora (pause
+         *     automático); se for a mesma, nada muda. Trechos com menos de 1 minuto
+         *     são descartados ao fechar.
+         *
+         */
+        post: operations["startTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause
+         * @description Fecha o trecho aberto agora; a issue continua na barra para um novo
+         *     play. Sem trecho aberto, devolve o estado sem mudar nada.
+         *
+         */
+        post: operations["pauseTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parar
+         * @description Fecha o trecho aberto, se houver, e limpa a barra.
+         */
+        post: operations["stopTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mudanças do timer em tempo real (Server-Sent Events)
+         * @description Fluxo `text/event-stream`. Logo ao conectar e a cada mudança do timer
+         *     da pessoa (em qualquer aba, aparelho ou pelo job de timer esquecido)
+         *     chega um evento `timer` cujo `data` é um `TimerState` em JSON. Um
+         *     comentário (`: ping`) a cada 25 s mantém a conexão viva. A API fecha o
+         *     fluxo depois de alguns minutos para conferir a sessão de novo; o
+         *     `EventSource` do navegador reconecta sozinho.
+         *
+         */
+        get: operations["getTimerEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/jira": {
         parameters: {
             query?: never;
@@ -590,6 +706,54 @@ export interface components {
             endedAt?: string;
             description?: string;
         };
+        /** @enum {string} */
+        TimerStatus: "idle" | "running" | "paused";
+        TimerState: {
+            status: components["schemas"]["TimerStatus"];
+            jiraIssue?: components["schemas"]["TimeEntryIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            description: string;
+            entry?: components["schemas"]["TimeEntry"];
+            /**
+             * Format: date-time
+             * @description Primeiro play nesta issue desde o último parar ou troca de issue.
+             */
+            sessionStartedAt?: string;
+            /**
+             * Format: int64
+             * @description Segundos dos trechos já fechados desta sessão, sem o trecho que está
+             *     rodando. Tempo corrido na barra = accumulatedSec + (agora - entry.startedAt).
+             *
+             */
+            accumulatedSec: number;
+            /**
+             * Format: date-time
+             * @description Hora do servidor na resposta, para corrigir o relógio do navegador.
+             */
+            serverTime: string;
+            /**
+             * Format: date-time
+             * @description O trecho atual passou do limite de timer esquecido e a pessoa foi avisada.
+             */
+            forgottenAt?: string;
+            /**
+             * Format: date-time
+             * @description O sistema fechou o trecho no fim do dia; vale revisar o bloco no calendário.
+             */
+            autoPausedAt?: string;
+            /** @description Só em respostas de play, pause e parar. O trecho fechado tinha menos de 1 minuto e foi descartado. */
+            discardedShortSegment?: boolean;
+        };
+        /** @description Informe `jiraIssueKey` ou `activityId`, ou nenhum (`{}`) para retomar
+         *     o timer pausado.
+         *      */
+        TimerStart: {
+            /** @example PROJ-123 */
+            jiraIssueKey?: string;
+            /** Format: uuid */
+            activityId?: string;
+            description?: string;
+        };
     };
     responses: {
         /** @description O papel da pessoa não permite a ação */
@@ -987,6 +1151,130 @@ export interface operations {
             412: components["responses"]["PreconditionFailed"];
             422: components["responses"]["Unprocessable"];
             428: components["responses"]["PreconditionRequired"];
+        };
+    };
+    getTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    startTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimerStart"];
+            };
+        };
+        responses: {
+            /** @description Estado do timer depois do play */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            /** @description `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
+             *     timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
+             *     issue e sem timer pausado.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    pauseTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer depois do pause */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    stopTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer depois de parar (`idle`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getTimerEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fluxo de eventos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
     getJiraConnection: {
