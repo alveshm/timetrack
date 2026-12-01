@@ -150,6 +150,18 @@ type TimeEntry struct {
 	Version         int32
 }
 
+type Timer struct {
+	UserID              uuid.UUID
+	OrganizationID      uuid.UUID
+	JiraIssueID         *string
+	ActivityID          *uuid.UUID
+	Description         string
+	SessionStartedAt    time.Time
+	ForgottenNotifiedAt *time.Time
+	AutoPausedAt        *time.Time
+	UpdatedAt           time.Time
+}
+
 type User struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID

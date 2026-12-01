@@ -26,6 +26,7 @@ Este repositório é um monorepo:
 | `docs/admin.md` | Administração: atividades internas, pessoas e equipes |
 | `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
+| `docs/timer.md` | Timer de play e pause: rotas, eventos em tempo real e timer esquecido |
 
 ## Começando com Docker (recomendado)
 
@@ -175,6 +176,7 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `SHUTDOWN_TIMEOUT` | `15s` | Espera para encerrar com segurança |
 | `WORKER_TICK` | `30s` | Intervalo do job periódico de heartbeat do worker |
+| `TIMER_FORGOTTEN_AFTER` | `4h` | Depois de quanto tempo rodando o worker avisa que o timer pode ter sido esquecido |
 | `HEALTH_ADDR` | vazio | Onde o worker responde `/healthz` (`:8081` na imagem) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |

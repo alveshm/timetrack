@@ -78,8 +78,9 @@ func run() error {
 	go watchDatabase(ctx, pool, cfg.WorkerTick, &healthy, logger)
 
 	client, err := queue.NewWorkerClient(pool, queue.Config{
-		Logger:            logger,
-		HeartbeatInterval: cfg.WorkerTick,
+		Logger:              logger,
+		HeartbeatInterval:   cfg.WorkerTick,
+		TimerForgottenAfter: cfg.TimerForgottenAfter,
 	})
 	if err != nil {
 		return err
