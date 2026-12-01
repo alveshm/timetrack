@@ -27,6 +27,7 @@ Este repositório é um monorepo:
 | `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 | `docs/timer.md` | Timer de play e pause: rotas, eventos em tempo real e timer esquecido |
+| `docs/calendario.md` | Calendário de lançamentos: semana, dia e lista, arrastar e fuso do perfil |
 
 ## Começando com Docker (recomendado)
 

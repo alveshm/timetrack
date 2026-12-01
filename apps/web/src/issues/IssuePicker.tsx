@@ -159,9 +159,15 @@ export function IssuePicker({
       <div className="issue-picker">
         <span className="issue-picker-label">{label}</span>
         <div className="issue-selected">
-          <a href={value.url} target="_blank" rel="noreferrer" className="issue-line">
-            <IssueLine issue={value} />
-          </a>
+          {value.url ? (
+            <a href={value.url} target="_blank" rel="noreferrer" className="issue-line">
+              <IssueLine issue={value} />
+            </a>
+          ) : (
+            <span className="issue-line">
+              <IssueLine issue={value} />
+            </span>
+          )}
           <button
             type="button"
             className="button"

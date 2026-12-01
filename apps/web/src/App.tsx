@@ -2,11 +2,11 @@ import type { ApiClient } from "@timetrack/api-client";
 import { useEffect, useState } from "react";
 import { AdminPage } from "./admin/AdminPage";
 import { api as defaultApi } from "./api/client";
+import { CalendarPage } from "./calendar/CalendarPage";
 import { LoginPage } from "./auth/LoginPage";
 import { UserMenu } from "./auth/UserMenu";
 import { useSession } from "./auth/session";
 import { JiraIntegration } from "./integrations/JiraIntegration";
-import { IssuePickerCard } from "./issues/IssuePickerCard";
 import { linkHandler, usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 import { TimerBar } from "./timer/TimerBar";
@@ -54,7 +54,7 @@ export function App({
   } else {
     content = (
       <>
-        <IssuePickerCard api={api} />
+        <CalendarPage api={api} me={session.data} />
         <JiraIntegration api={api} />
         <SystemStatus api={api} />
       </>
