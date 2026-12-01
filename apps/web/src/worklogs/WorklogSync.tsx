@@ -8,7 +8,7 @@ import { api as defaultApi } from "../api/client";
  * bloco (para o calendário) e o resumo da página inicial.
  */
 
-export const WORKLOG_SUMMARY_KEY = ["integrations", "jira", "worklogs"] as const;
+const WORKLOG_SUMMARY_KEY = ["integrations", "jira", "worklogs"] as const;
 
 /** O que dizer para cada motivo de envio parado. */
 const REASONS: Record<string, string> = {
@@ -22,7 +22,7 @@ const REASONS: Record<string, string> = {
   jira_unavailable: "o Jira não respondeu",
 };
 
-export function worklogReason(code?: string, error?: string) {
+function worklogReason(code?: string, error?: string) {
   return (code && REASONS[code]) || error || "erro desconhecido";
 }
 

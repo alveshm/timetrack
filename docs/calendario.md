@@ -1,0 +1,49 @@
+# Calendário de lançamentos (M11)
+
+A tela inicial (`/`) é o calendário da pessoa logada. Código em
+`apps/web/src/calendar`; usa só a API de lançamentos
+([lancamentos.md](lancamentos.md)), o seletor de issues ([jira.md](jira.md)) e
+o timer ([timer.md](timer.md)), sem rota nova no backend.
+
+## O que a pessoa faz
+
+| Ação | Como |
+| --- | --- |
+| Lançar | Arrastar num horário vazio (grade de 15 min) abre o formulário já com dia, início e fim; um clique sugere 1 hora. O seletor de issues abre focado, com as recentes e as atribuídas. O botão **+ Lançamento** e o **+ Adicionar** da lista fazem o mesmo sem arrastar. |
+| Mover | Arrastar o bloco, inclusive para outro dia da semana. |
+| Mudar o fim | Arrastar a borda de baixo do bloco. |
+| Editar ou excluir | Clicar no bloco (ou Enter com ele focado): troca issue ou atividade, horários e descrição; excluir pede confirmação. |
+| Continuar no timer | **▶ Timer nesta issue** no formulário chama `POST /timer/start`. |
+| Navegar | ‹ e › (ou as setas do teclado), **Hoje** (ou T). Clicar no dia da semana abre a visão do dia. |
+| Lista | Mesma semana em tabela, dia a dia, com total por dia. |
+
+Os totais do dia e da semana ficam sempre visíveis e contam o timer rodando
+até agora. Blocos têm a cor do projeto do Jira; atividades internas ficam
+cinza. O bloco do timer rodando cresce sozinho e só abre no clique; blocos
+enviados ou aprovados aparecem com cadeado e abrem só para leitura.
+
+## Regras do cliente
+
+- **Fuso do perfil.** Tudo é mostrado e gravado no fuso de `Me.timezone`, não
+  no do navegador (`calendar/time.ts` converte com `Intl`). A semana vai de
+  segunda a domingo e o calendário pede `GET /time-entries` da semana inteira,
+  mesmo na visão do dia.
+- **Fim antes do início** no formulário significa que o bloco passa da
+  meia-noite e termina no dia seguinte. Um bloco assim aparece dividido nos
+  dois dias.
+- **Otimista.** Mover, redimensionar, editar e excluir mudam a tela na hora e
+  voltam atrás se a API recusar, com a mensagem no topo do calendário
+  (sobreposição, bloco travado, versão velha). Com o timer rodando, a API não
+  aceita nada depois do início dele; o aviso explica isso.
+- **`If-Match`** vai com a `version` do bloco em todo PATCH e DELETE;
+  **`Idempotency-Key`** é gerada ao abrir o formulário de um bloco novo.
+- **Timer.** Quando o estado do timer muda (play, pause, outra aba), o
+  calendário recarrega os blocos da semana.
+- A URL guarda o lugar: `?dia=2026-12-03&visao=dia` (`semana`, `dia` ou `lista`).
+
+## Testes
+
+`CalendarPage.test.tsx` monta a tela com uma API falsa e simula o ponteiro
+(o jsdom não tem `PointerEvent`; `src/test/setup.ts` cria um). As colunas
+recebem posição falsa em `layoutColumns()`. `time.test.ts` cobre fuso, horário
+de verão, semana e blocos que passam da meia-noite.
