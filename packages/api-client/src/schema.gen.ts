@@ -267,6 +267,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Total de horas agrupado por pessoa, projeto, épico ou issue
+         * @description Soma os lançamentos fechados que tocam `[from, to)`, cortando nas
+         *     bordas: um bloco das 23:00 às 01:00 conta só a parte dentro do
+         *     intervalo. O timer rodando não entra. O intervalo vai até 366 dias.
+         *
+         *     Cada lançamento conta minutos inteiros (como `durationMin`), e a soma
+         *     das linhas é sempre `totalMinutes`.
+         *
+         *     Quem cada pessoa enxerga: `admin` vê a organização toda; os outros
+         *     veem as próprias horas e as dos membros das equipes em que são
+         *     gestores. `scope` diz qual dos casos valeu. Pedir em `userId` alguém
+         *     fora desse alcance dá 403 `forbidden`.
+         *
+         *     Lançamentos em atividades internas não têm projeto, épico nem issue:
+         *     quando `groupBy` tem `project`, `epic` ou `issue`, eles são agrupados
+         *     pela atividade (`activity`).
+         *
+         */
+        get: operations["getHoursReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/hours.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * O mesmo relatório em CSV
+         * @description Mesmos parâmetros e regras de `GET /reports/hours`. O arquivo vem em
+         *     UTF-8 com BOM, separado por `;` e com vírgula decimal, para abrir
+         *     direto no Excel em português. Tem uma coluna por agrupamento (chave e
+         *     nome), depois `Horas` (com duas casas) e `Minutos`, e uma última linha
+         *     `Total`.
+         *
+         */
+        get: operations["exportHoursReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/jira": {
         parameters: {
             query?: never;
@@ -717,6 +777,67 @@ export interface components {
             /** @description Posição (a partir de 0) do item que falhou, quando o erro é de um item. */
             index?: number;
         };
+        /** @enum {string} */
+        ReportDimension: "user" | "project" | "epic" | "issue";
+        /**
+         * @description `self`: só a própria pessoa. `teams`: ela e os membros das equipes em
+         *     que é gestora. `organization`: todo mundo (admin).
+         *
+         * @enum {string}
+         */
+        ReportScope: "self" | "teams" | "organization";
+        HoursReport: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            groupBy: components["schemas"]["ReportDimension"][];
+            scope: components["schemas"]["ReportScope"];
+            totalMinutes: number;
+            /** @description Lançamentos somados */
+            entryCount: number;
+            rows: components["schemas"]["HoursReportRow"][];
+        };
+        /** @description Uma combinação dos agrupamentos pedidos. Só vêm os campos dos
+         *     agrupamentos em `groupBy` (`epic` sempre vem, `null` quando não se
+         *     aplica); lançamentos em atividade interna trazem `activity` no lugar
+         *     de `project`, `epic` e `issue`.
+         *      */
+        HoursReportRow: {
+            user?: components["schemas"]["ReportUser"];
+            project?: components["schemas"]["ReportProject"];
+            epic?: components["schemas"]["ReportEpic"];
+            issue?: components["schemas"]["ReportIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            minutes: number;
+            entryCount: number;
+        };
+        ReportUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+        };
+        ReportProject: {
+            /** @example PROJ */
+            key: string;
+            name: string;
+        };
+        /** @description Épico da issue: ela mesma, se for um épico; senão o pai, ou o avô
+         *     quando a issue é uma subtarefa (pela cópia local do Jira). `null`
+         *     quando a issue não tem épico ou a linha não é agrupada por épico.
+         *     `summary` fica vazio se o épico ainda não está na cópia local.
+         *      */
+        ReportEpic: {
+            /** @example PROJ-10 */
+            key: string;
+            summary: string;
+        } | null;
+        ReportIssue: {
+            /** @example PROJ-123 */
+            key: string;
+            summary: string;
+        };
         /** @description Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois. */
         TimeEntry: {
             /** Format: uuid */
@@ -962,6 +1083,25 @@ export interface components {
         IdempotencyKey: string;
         /** @description ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração. */
         IfMatch: string;
+        /**
+         * @description Início do intervalo (incluído)
+         * @example 2026-11-01T03:00:00Z
+         */
+        ReportFrom: string;
+        /**
+         * @description Fim do intervalo (excluído)
+         * @example 2026-12-01T03:00:00Z
+         */
+        ReportTo: string;
+        /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+         *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+         *     agrupa por projeto.
+         *      */
+        ReportGroupBy: components["schemas"]["ReportDimension"][];
+        /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+        ReportUserId: string[];
+        /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+        ReportProjectKey: string;
     };
     requestBodies: never;
     headers: {
@@ -1356,6 +1496,94 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getHoursReport: {
+        parameters: {
+            query: {
+                /**
+                 * @description Início do intervalo (incluído)
+                 * @example 2026-11-01T03:00:00Z
+                 */
+                from: components["parameters"]["ReportFrom"];
+                /**
+                 * @description Fim do intervalo (excluído)
+                 * @example 2026-12-01T03:00:00Z
+                 */
+                to: components["parameters"]["ReportTo"];
+                /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+                 *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+                 *     agrupa por projeto.
+                 *      */
+                groupBy?: components["parameters"]["ReportGroupBy"];
+                /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+                userId?: components["parameters"]["ReportUserId"];
+                /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+                projectKey?: components["parameters"]["ReportProjectKey"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totais do intervalo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportHoursReport: {
+        parameters: {
+            query: {
+                /**
+                 * @description Início do intervalo (incluído)
+                 * @example 2026-11-01T03:00:00Z
+                 */
+                from: components["parameters"]["ReportFrom"];
+                /**
+                 * @description Fim do intervalo (excluído)
+                 * @example 2026-12-01T03:00:00Z
+                 */
+                to: components["parameters"]["ReportTo"];
+                /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+                 *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+                 *     agrupa por projeto.
+                 *      */
+                groupBy?: components["parameters"]["ReportGroupBy"];
+                /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+                userId?: components["parameters"]["ReportUserId"];
+                /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+                projectKey?: components["parameters"]["ReportProjectKey"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha CSV */
+            200: {
+                headers: {
+                    /** @description Nome sugerido do arquivo (`attachment; filename="horas-2026-12-01-a-2026-12-07.csv"`) */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getJiraConnection: {
