@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 
+	"github.com/alveshm/timetrack/backend/internal/auth"
 	"github.com/alveshm/timetrack/backend/internal/db"
 )
 
@@ -17,9 +18,9 @@ func toActivity(a db.Activity) Activity {
 
 // ListActivities devolve as atividades da organização da sessão.
 func (s *Server) ListActivities(ctx context.Context, req ListActivitiesRequestObject) (ListActivitiesResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return ListActivities401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return ListActivities401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	all := req.Params.IncludeInactive != nil && *req.Params.IncludeInactive
 	if all && !p.IsAdmin() {
@@ -47,9 +48,9 @@ func (s *Server) ListActivities(ctx context.Context, req ListActivitiesRequestOb
 
 // CreateActivity cadastra uma atividade na organização do admin.
 func (s *Server) CreateActivity(ctx context.Context, req CreateActivityRequestObject) (CreateActivityResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return CreateActivity401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return CreateActivity401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return CreateActivity403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -83,9 +84,9 @@ func (s *Server) CreateActivity(ctx context.Context, req CreateActivityRequestOb
 
 // UpdateActivity altera nome, cobrança ou situação de uma atividade.
 func (s *Server) UpdateActivity(ctx context.Context, req UpdateActivityRequestObject) (UpdateActivityResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return UpdateActivity401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return UpdateActivity401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return UpdateActivity403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil

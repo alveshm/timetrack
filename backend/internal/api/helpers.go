@@ -23,13 +23,9 @@ var errNoStore = errors.New("api: Server sem Store (passe o pool do banco em New
 func apiError(code, msg string) Error { return Error{Code: code, Message: msg} }
 
 var (
-	errUnauthenticated = apiError("unauthenticated", "faça login para continuar")
-	errForbiddenAdmin  = apiError("forbidden", "só um admin pode fazer isso")
+	errNoSessionBody  = apiError("unauthenticated", "faça login para continuar")
+	errForbiddenAdmin = apiError("forbidden", "só um admin pode fazer isso")
 )
-
-// principal devolve a pessoa da sessão. As rotas protegidas sempre têm uma
-// (o middleware respondeu 401 antes); ok false só acontece fora do roteador.
-func principal(ctx context.Context) (auth.Principal, bool) { return auth.FromContext(ctx) }
 
 // queries devolve as queries sobre o pool.
 func (s *Server) queries() (*db.Queries, error) {

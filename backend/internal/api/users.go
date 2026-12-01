@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 
+	"github.com/alveshm/timetrack/backend/internal/auth"
 	"github.com/alveshm/timetrack/backend/internal/db"
 )
 
@@ -25,9 +26,9 @@ func toUser(u db.User) User {
 
 // ListUsers devolve as pessoas da organização do admin.
 func (s *Server) ListUsers(ctx context.Context, _ ListUsersRequestObject) (ListUsersResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return ListUsers401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return ListUsers401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return ListUsers403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -50,9 +51,9 @@ func (s *Server) ListUsers(ctx context.Context, _ ListUsersRequestObject) (ListU
 // UpdateUser muda nome, papel, fuso ou situação de uma pessoa. Desativar
 // encerra as sessões dela na mesma transação.
 func (s *Server) UpdateUser(ctx context.Context, req UpdateUserRequestObject) (UpdateUserResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return UpdateUser401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return UpdateUser401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return UpdateUser403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil

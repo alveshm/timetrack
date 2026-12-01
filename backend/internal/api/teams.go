@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/alveshm/timetrack/backend/internal/auth"
 	"github.com/alveshm/timetrack/backend/internal/db"
 )
 
@@ -50,9 +51,9 @@ func loadTeam(ctx context.Context, q *db.Queries, orgID, teamID uuid.UUID) (Team
 
 // ListTeams devolve as equipes da organização com os membros.
 func (s *Server) ListTeams(ctx context.Context, _ ListTeamsRequestObject) (ListTeamsResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return ListTeams401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return ListTeams401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return ListTeams403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -74,9 +75,9 @@ func (s *Server) ListTeams(ctx context.Context, _ ListTeamsRequestObject) (ListT
 
 // CreateTeam cria uma equipe vazia.
 func (s *Server) CreateTeam(ctx context.Context, req CreateTeamRequestObject) (CreateTeamResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return CreateTeam401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return CreateTeam401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return CreateTeam403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -108,9 +109,9 @@ func (s *Server) CreateTeam(ctx context.Context, req CreateTeamRequestObject) (C
 
 // UpdateTeam renomeia uma equipe.
 func (s *Server) UpdateTeam(ctx context.Context, req UpdateTeamRequestObject) (UpdateTeamResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return UpdateTeam401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return UpdateTeam401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return UpdateTeam403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -150,9 +151,9 @@ func (s *Server) UpdateTeam(ctx context.Context, req UpdateTeamRequestObject) (U
 
 // DeleteTeam apaga a equipe e os vínculos (as pessoas ficam).
 func (s *Server) DeleteTeam(ctx context.Context, req DeleteTeamRequestObject) (DeleteTeamResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return DeleteTeam401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return DeleteTeam401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return DeleteTeam403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -178,9 +179,9 @@ func (s *Server) DeleteTeam(ctx context.Context, req DeleteTeamRequestObject) (D
 
 // PutTeamMember põe a pessoa na equipe ou muda se ela é gestora.
 func (s *Server) PutTeamMember(ctx context.Context, req PutTeamMemberRequestObject) (PutTeamMemberResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return PutTeamMember401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return PutTeamMember401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return PutTeamMember403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil
@@ -214,9 +215,9 @@ func (s *Server) PutTeamMember(ctx context.Context, req PutTeamMemberRequestObje
 
 // DeleteTeamMember tira a pessoa da equipe.
 func (s *Server) DeleteTeamMember(ctx context.Context, req DeleteTeamMemberRequestObject) (DeleteTeamMemberResponseObject, error) {
-	p, ok := principal(ctx)
+	p, ok := auth.FromContext(ctx)
 	if !ok {
-		return DeleteTeamMember401JSONResponse{UnauthenticatedJSONResponse(errUnauthenticated)}, nil
+		return DeleteTeamMember401JSONResponse{UnauthenticatedJSONResponse(errNoSessionBody)}, nil
 	}
 	if !p.IsAdmin() {
 		return DeleteTeamMember403JSONResponse{ForbiddenJSONResponse(errForbiddenAdmin)}, nil

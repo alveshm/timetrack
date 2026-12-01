@@ -24,8 +24,6 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/testdb"
 )
 
-func TestMain(m *testing.M) { testdb.Main(m) }
-
 // testApp é a API completa (roteador, login no modo de desenvolvimento e
 // handlers) sobre um banco novo.
 type testApp struct {

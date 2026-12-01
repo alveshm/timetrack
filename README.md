@@ -24,6 +24,7 @@ Este repositório é um monorepo:
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
 | `docs/login.md` | Login, sessões, CSRF e como registrar o app no Entra ID |
 | `docs/admin.md` | Administração: atividades internas, pessoas e equipes |
+| `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 
 ## Começando com Docker (recomendado)
