@@ -109,8 +109,10 @@ inicial para testar com o Jira de verdade.
   recentes vêm só dos lançamentos da própria pessoa, e a busca vai sempre ao
   Jira. Assim ninguém acha pelo sistema uma issue que o Jira esconde dela.
 - `jiraSvc.LookupIssue(ctx, principal, "PROJ-1")` busca uma chave no Jira e
-  grava a cópia; serve para quem recebe uma chave fora do seletor (por
-  exemplo, o `IssueResolver` da API de lançamentos).
+  grava a cópia; serve para quem recebe uma chave fora do seletor. Ele usa
+  conexões do pool, então não pode rodar dentro do `IssueResolver` da API de
+  lançamentos (que recebe a transação aberta): para aceitar chaves digitadas à
+  mão, os lançamentos precisam resolver a chave antes de abrir a transação.
 - Erros: 409 `jira_not_configured`, `jira_not_connected` ou `jira_needs_reauth`
   (a tela oferece conectar), 422 `jira_other_site` ou `jira_link_unknown`, 502
   `jira_unavailable`.
