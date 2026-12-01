@@ -146,6 +146,8 @@ aprovação ou restringir à `main` ali). Depois:
 | Environments > staging > Secrets | `POSTGRES_ADMIN_PASSWORD` | Senha forte gerada para o banco, por exemplo `openssl rand -base64 24` |
 | Variables (do repositório) | `ENTRA_TENANT_ID`, `ENTRA_CLIENT_ID` | Registro de app do login ([login.md](login.md#registrar-o-app-no-entra-id)) |
 | Environments > staging > Secrets | `ENTRA_CLIENT_SECRET` | Segredo do registro de app; vai para o Key Vault como `entra-client-secret` |
+| Variables (opcional) | `JIRA_CLIENT_ID`, `JIRA_SITE_URL` | App OAuth da Atlassian ([jira.md](jira.md#homologação)). Vazio deixa o Jira desligado |
+| Environments > staging > Secrets (com o Jira) | `JIRA_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | Vão para o Key Vault como `jira-client-secret` e `token-encryption-key` |
 | Variables (opcional) | `PUBLIC_URL` | Endereço público, se houver domínio próprio. Vazio usa o do Container App web |
 
 Sem as três `ENTRA_*` o deploy falha (são parâmetros obrigatórios do Bicep), e

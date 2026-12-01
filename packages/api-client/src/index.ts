@@ -9,6 +9,8 @@ export type Version = components["schemas"]["Version"];
 export type ApiError = components["schemas"]["Error"];
 export type Me = components["schemas"]["Me"];
 export type Role = components["schemas"]["Role"];
+export type JiraConnection = components["schemas"]["JiraConnection"];
+export type JiraConnectionStatus = components["schemas"]["JiraConnectionStatus"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";

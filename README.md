@@ -23,6 +23,7 @@ Este repositório é um monorepo:
 | `backend/internal/auth` | Login (Entra ID ou formulário de dev), sessões e proteção das rotas |
 | `docs/deploy.md` | Deploy, monitoração e como ligar a homologação |
 | `docs/login.md` | Login, sessões, CSRF e como registrar o app no Entra ID |
+| `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 
 ## Começando com Docker (recomendado)
 
@@ -176,6 +177,7 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
 | `PUBLIC_URL`, `ENTRA_*`, `SESSION_*` | ver [docs/login.md](docs/login.md#variáveis) | Login e sessões (só a API) |
+| `JIRA_*`, `TOKEN_ENCRYPTION_KEY` | ver [docs/jira.md](docs/jira.md#variáveis) | Integração com o Jira (só a API). Vazio desliga |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
 de erro e a senha de desenvolvimento do banco é recusada. Logs feitos durante

@@ -32,6 +32,27 @@ type AuditLog struct {
 	At             time.Time
 }
 
+type IntegrationConnection struct {
+	ID                uuid.UUID
+	OrganizationID    uuid.UUID
+	UserID            uuid.UUID
+	Provider          string
+	ExternalAccountID string
+	DisplayName       string
+	SiteID            string
+	SiteUrl           string
+	SiteName          string
+	Scopes            []string
+	AccessTokenEnc    []byte
+	RefreshTokenEnc   []byte
+	AccessExpiresAt   time.Time
+	Status            string
+	LastError         string
+	LastRefreshedAt   *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
 type JiraIssue struct {
 	OrganizationID uuid.UUID
 	JiraIssueID    string
@@ -53,6 +74,15 @@ type LoginRequest struct {
 	ReturnTo     string
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+}
+
+type OauthRequest struct {
+	State     string
+	UserID    uuid.UUID
+	Provider  string
+	ReturnTo  string
+	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 type Organization struct {
