@@ -1,0 +1,507 @@
+// Ambiente do Timetrack no Azure (homologação ou produção) num resource group.
+//
+// Cria:
+//   - Log Analytics e Application Insights (logs, traces e alertas)
+//   - Azure Container Registry para as imagens
+//   - Key Vault com os segredos que os apps leem (por enquanto, database-url)
+//   - PostgreSQL 16 Flexible Server
+//   - Ambiente do Container Apps com o agente OpenTelemetry gerenciado, que
+//     manda os traces dos apps para o Application Insights
+//   - Container Apps api (ingress interno), worker (sem ingress) e web
+//     (ingress público, nginx que serve o frontend e encaminha /api)
+//   - Identidade gerenciada dos apps, com AcrPull e leitura de segredos no Key Vault
+//
+// Os apps só são criados quando imageTag vem preenchido. O workflow de deploy
+// roda este arquivo duas vezes: sem imageTag para garantir o registry, e depois
+// de publicar as imagens, com imageTag = SHA do commit.
+
+targetScope = 'resourceGroup'
+
+@description('Nome curto do ambiente, usado nos nomes dos recursos e em APP_ENV.')
+@allowed(['staging', 'production'])
+param environmentName string = 'staging'
+
+@description('Região dos recursos.')
+param location string = resourceGroup().location
+
+@description('Tag das imagens a publicar (SHA do commit). Vazio cria só a plataforma.')
+param imageTag string = ''
+
+@description('Senha do administrador do PostgreSQL. Vem de um segredo do GitHub.')
+@secure()
+param postgresAdminPassword string
+
+@description('Usuário administrador do PostgreSQL.')
+param postgresAdminUser string = 'timetrack'
+
+@description('E-mail que recebe os alertas. Vazio não cria alertas.')
+param alertEmail string = ''
+
+@description('Réplicas mínimas da API e do web. 0 desliga quando não há uso (a primeira requisição demora alguns segundos).')
+@minValue(0)
+param minReplicas int = 0
+
+@description('Fração dos traces amostrados (0 a 1).')
+param traceSampleRatio string = '1'
+
+var short = environmentName == 'production' ? 'prd' : 'stg'
+var suffix = uniqueString(resourceGroup().id)
+var tags = {
+  app: 'timetrack'
+  environment: environmentName
+}
+var deployApps = !empty(imageTag)
+var apiAppName = 'ca-timetrack-${short}-api'
+
+// ---------- Logs e monitoração ----------
+
+resource logs 'Microsoft.OperationalInsights/workspaces@2023-09-01' = {
+  name: 'log-timetrack-${short}'
+  location: location
+  tags: tags
+  properties: {
+    sku: { name: 'PerGB2018' }
+    retentionInDays: 30
+  }
+}
+
+resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
+  name: 'appi-timetrack-${short}'
+  location: location
+  tags: tags
+  kind: 'web'
+  properties: {
+    Application_Type: 'web'
+    WorkspaceResourceId: logs.id
+  }
+}
+
+// ---------- Identidade dos apps ----------
+
+resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-timetrack-${short}'
+  location: location
+  tags: tags
+}
+
+// ---------- Registry ----------
+
+resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
+  name: 'crtimetrack${short}${suffix}'
+  location: location
+  tags: tags
+  sku: { name: 'Basic' }
+  properties: {
+    adminUserEnabled: false
+  }
+}
+
+var acrPullRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+
+resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(registry.id, appIdentity.id, acrPullRole)
+  scope: registry
+  properties: {
+    roleDefinitionId: acrPullRole
+    principalId: appIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+// ---------- Banco ----------
+
+resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
+  name: 'psql-timetrack-${short}-${suffix}'
+  location: location
+  tags: tags
+  sku: {
+    name: 'Standard_B1ms'
+    tier: 'Burstable'
+  }
+  properties: {
+    version: '16'
+    administratorLogin: postgresAdminUser
+    administratorLoginPassword: postgresAdminPassword
+    storage: { storageSizeGB: 32 }
+    backup: {
+      backupRetentionDays: 7
+      geoRedundantBackup: 'Disabled'
+    }
+    highAvailability: { mode: 'Disabled' }
+    network: { publicNetworkAccess: 'Enabled' }
+  }
+}
+
+resource database 'Microsoft.DBforPostgreSQL/flexibleServers/databases@2024-08-01' = {
+  parent: postgres
+  name: 'timetrack'
+  properties: {
+    charset: 'UTF8'
+    collation: 'en_US.utf8'
+  }
+}
+
+// Libera só o tráfego que sai de serviços do Azure (o Container Apps). Para
+// isolar de vez, troque por VNet integrada; fica para a produção.
+resource allowAzure 'Microsoft.DBforPostgreSQL/flexibleServers/firewallRules@2024-08-01' = {
+  parent: postgres
+  name: 'AllowAzureServices'
+  properties: {
+    startIpAddress: '0.0.0.0'
+    endIpAddress: '0.0.0.0'
+  }
+}
+
+// ---------- Segredos ----------
+
+resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
+  name: 'kv-tt-${short}-${suffix}'
+  location: location
+  tags: tags
+  properties: {
+    tenantId: subscription().tenantId
+    sku: {
+      family: 'A'
+      name: 'standard'
+    }
+    enableRbacAuthorization: true
+    enableSoftDelete: true
+    softDeleteRetentionInDays: 7
+  }
+}
+
+var secretsUserRole = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
+
+resource vaultSecretsUser 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(vault.id, appIdentity.id, secretsUserRole)
+  scope: vault
+  properties: {
+    roleDefinitionId: secretsUserRole
+    principalId: appIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+  }
+}
+
+resource databaseUrlSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: vault
+  name: 'database-url'
+  properties: {
+    value: 'postgres://${postgresAdminUser}:${uriComponent(postgresAdminPassword)}@${postgres.properties.fullyQualifiedDomainName}:5432/${database.name}?sslmode=require'
+  }
+}
+
+// ---------- Ambiente do Container Apps ----------
+
+resource containerEnv 'Microsoft.App/managedEnvironments@2024-10-02-preview' = {
+  name: 'cae-timetrack-${short}'
+  location: location
+  tags: tags
+  properties: {
+    // stdout e stderr dos contêineres (os logs JSON dos apps) vão para o Log Analytics.
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: logs.properties.customerId
+        sharedKey: logs.listKeys().primarySharedKey
+      }
+    }
+    // Agente OpenTelemetry gerenciado: preenche OTEL_EXPORTER_OTLP_* nos apps
+    // e entrega os traces ao Application Insights.
+    appInsightsConfiguration: {
+      connectionString: appInsights.properties.ConnectionString
+    }
+    openTelemetryConfiguration: {
+      tracesConfiguration: {
+        destinations: ['appInsights']
+      }
+    }
+    workloadProfiles: [
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
+    ]
+  }
+}
+
+// ---------- Apps ----------
+
+var registries = [
+  {
+    server: registry.properties.loginServer
+    identity: appIdentity.id
+  }
+]
+
+var secrets = [
+  {
+    name: 'database-url'
+    keyVaultUrl: databaseUrlSecret.properties.secretUri
+    identity: appIdentity.id
+  }
+]
+
+var backendEnv = [
+  { name: 'APP_ENV', value: environmentName }
+  { name: 'LOG_LEVEL', value: 'info' }
+  { name: 'DATABASE_URL', secretRef: 'database-url' }
+  { name: 'OTEL_TRACES_SAMPLER_ARG', value: traceSampleRatio }
+  // O agente gerenciado só aceita traces e logs para o Application Insights.
+  // Métricas de CPU, memória, requisições e reinícios vêm da própria plataforma.
+  { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
+]
+
+var identity = {
+  type: 'UserAssigned'
+  userAssignedIdentities: {
+    '${appIdentity.id}': {}
+  }
+}
+
+resource api 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: apiAppName
+  location: location
+  tags: tags
+  identity: identity
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  properties: {
+    environmentId: containerEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      // Só o web fala com a API; o navegador chega nela pelo /api do nginx.
+      ingress: {
+        external: false
+        targetPort: 8080
+        transport: 'http'
+      }
+      registries: registries
+      secrets: secrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: '${registry.properties.loginServer}/timetrack-api:${imageTag}'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: backendEnv
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/healthz'
+                port: 8080
+              }
+              periodSeconds: 10
+            }
+            {
+              type: 'Readiness'
+              httpGet: {
+                path: '/api/v1/health'
+                port: 8080
+              }
+              periodSeconds: 10
+              failureThreshold: 3
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: 3
+      }
+    }
+  }
+}
+
+resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: 'ca-timetrack-${short}-worker'
+  location: location
+  tags: tags
+  identity: identity
+  dependsOn: [acrPull, vaultSecretsUser, allowAzure]
+  properties: {
+    environmentId: containerEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      registries: registries
+      secrets: secrets
+    }
+    template: {
+      containers: [
+        {
+          name: 'worker'
+          image: '${registry.properties.loginServer}/timetrack-worker:${imageTag}'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: backendEnv
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/healthz'
+                port: 8081
+              }
+              periodSeconds: 30
+              failureThreshold: 4
+            }
+          ]
+        }
+      ]
+      // Sem ingress não há como escalar a zero; uma réplica fica sempre ligada.
+      scale: {
+        minReplicas: 1
+        maxReplicas: 1
+      }
+    }
+  }
+}
+
+resource web 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
+  name: 'ca-timetrack-${short}-web'
+  location: location
+  tags: tags
+  identity: identity
+  dependsOn: [acrPull]
+  properties: {
+    environmentId: containerEnv.id
+    workloadProfileName: 'Consumption'
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: 8080
+        transport: 'auto'
+        allowInsecure: false
+      }
+      registries: registries
+    }
+    template: {
+      containers: [
+        {
+          name: 'web'
+          image: '${registry.properties.loginServer}/timetrack-web:${imageTag}'
+          resources: {
+            cpu: json('0.25')
+            memory: '0.5Gi'
+          }
+          env: [
+            // Dentro do ambiente, os apps se acham pelo nome.
+            { name: 'API_UPSTREAM', value: 'http://${apiAppName}' }
+          ]
+          probes: [
+            {
+              type: 'Liveness'
+              httpGet: {
+                path: '/nginx-health'
+                port: 8080
+              }
+              periodSeconds: 10
+            }
+          ]
+        }
+      ]
+      scale: {
+        minReplicas: minReplicas
+        maxReplicas: 3
+      }
+    }
+  }
+}
+
+// ---------- Alertas ----------
+
+resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = if (!empty(alertEmail)) {
+  name: 'ag-timetrack-${short}'
+  location: 'global'
+  tags: tags
+  properties: {
+    groupShortName: 'tt-${short}'
+    enabled: true
+    emailReceivers: [
+      {
+        name: 'email'
+        emailAddress: alertEmail
+        useCommonAlertSchema: true
+      }
+    ]
+  }
+}
+
+resource apiErrorsAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(alertEmail)) {
+  name: 'alert-timetrack-${short}-api-5xx'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Timetrack ${environmentName}: API com erros 5xx'
+    description: 'Mais de 5 respostas 5xx da API em 15 minutos.'
+    severity: 2
+    enabled: true
+    scopes: [logs.id]
+    evaluationFrequency: 'PT5M'
+    windowSize: 'PT15M'
+    criteria: {
+      allOf: [
+        {
+          query: 'AppRequests | where AppRoleName == "timetrack-api" and toint(ResultCode) >= 500'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 5
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroup.id]
+    }
+  }
+}
+
+resource restartsAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = if (!empty(alertEmail)) {
+  name: 'alert-timetrack-${short}-restarts'
+  location: location
+  tags: tags
+  properties: {
+    displayName: 'Timetrack ${environmentName}: contêiner reiniciando'
+    description: 'Algum app do Timetrack reiniciou mais de 3 vezes em 30 minutos (sonda de liveness ou queda).'
+    severity: 2
+    enabled: true
+    scopes: [logs.id]
+    evaluationFrequency: 'PT10M'
+    windowSize: 'PT30M'
+    criteria: {
+      allOf: [
+        {
+          query: 'ContainerAppSystemLogs_CL | where ContainerAppName_s startswith "ca-timetrack-${short}" and Reason_s in ("ContainerTerminated", "ProbeFailed", "BackOff")'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 3
+          failingPeriods: {
+            numberOfEvaluationPeriods: 1
+            minFailingPeriodsToAlert: 1
+          }
+        }
+      ]
+    }
+    actions: {
+      actionGroups: [actionGroup.id]
+    }
+  }
+}
+
+// ---------- Saídas ----------
+
+output registryName string = registry.name
+output registryLoginServer string = registry.properties.loginServer
+output keyVaultName string = vault.name
+output webUrl string = deployApps ? 'https://${web!.properties.configuration.ingress.fqdn}' : ''
+output appInsightsName string = appInsights.name

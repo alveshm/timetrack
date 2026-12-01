@@ -1,7 +1,12 @@
-# Os Dockerfiles de desenvolvimento não copiam código; isto só deixa o contexto leve.
+# O contexto de build é a raiz do repositório. Os Dockerfiles de produção copiam
+# só o que precisam; isto deixa o contexto leve e evita vazar arquivos locais.
 .git
+.github
 **/node_modules
 **/dist
 bin
+infra
 .env
 .env.*
+**/*.md
+!README.md

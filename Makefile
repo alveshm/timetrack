@@ -53,9 +53,16 @@ up: ## Sobe tudo em contêineres com hot reload (web :5173, API :8080)
 	@echo "  API: http://localhost:$${API_PORT:-8080}/api/v1/health"
 	@echo "  Logs: make logs   ·   Parar: make down"
 
+.PHONY: up-obs
+up-obs: ## Igual ao up, mais Grafana com traces e métricas (:3000)
+	OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318 $(COMPOSE) --profile observability up -d --build --wait
+	@echo ""
+	@echo "  Web: http://localhost:$${WEB_PORT:-5173}"
+	@echo "  Grafana: http://localhost:$${GRAFANA_PORT:-3000} (Explore > Tempo para traces)"
+
 .PHONY: down
 down: ## Para os contêineres (mantém os dados)
-	$(COMPOSE) down
+	$(COMPOSE) --profile observability down
 
 .PHONY: logs
 logs: ## Acompanha os logs dos contêineres
@@ -138,6 +145,30 @@ build-go:
 .PHONY: build-web
 build-web:
 	pnpm build
+
+## ---------- Imagens de produção ----------
+
+COMPOSE_PROD := docker compose -f docker-compose.prod.yml
+
+.PHONY: images
+images: ## Compila as imagens de produção (api, worker, web)
+	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) build
+
+.PHONY: up-prod
+up-prod: ## Sobe as imagens de produção juntas (web :8088)
+	VERSION=$(VERSION) COMMIT=$(COMMIT) $(COMPOSE_PROD) up -d --build --wait
+	@echo ""
+	@echo "  Web: http://localhost:$${PROD_WEB_PORT:-8088}"
+
+.PHONY: smoke-prod
+smoke-prod: ## Confere web, proxy de /api e versão nas imagens de produção
+	curl -fsS http://localhost:$${PROD_WEB_PORT:-8088}/ | grep -q '<div id="root">'
+	curl -fsS http://localhost:$${PROD_WEB_PORT:-8088}/api/v1/health | grep -q '"status":"ok"'
+	curl -fsS http://localhost:$${PROD_WEB_PORT:-8088}/api/v1/version
+
+.PHONY: down-prod
+down-prod: ## Derruba as imagens de produção e apaga os dados delas
+	$(COMPOSE_PROD) --profile observability down --volumes
 
 .PHONY: ci
 ci: lint test build check-generated ## O mesmo que o CI roda
