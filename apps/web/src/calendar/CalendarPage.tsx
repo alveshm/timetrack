@@ -1,10 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ApiClient, Me, TimeEntry } from "@timetrack/api-client";
+import type { ApiClient, CalendarSuggestion, Me, TimeEntry } from "@timetrack/api-client";
 import { useCallback, useEffect, useState } from "react";
 import { TIMER_QUERY_KEY } from "../timer/timerState";
 import { EntryDialog } from "./EntryDialog";
 import { ENTRIES_KEY, EntryError, useEntries, useEntryMutations } from "./entries";
 import { type NewBlock, defaultBlock, isRunning, minutesOnDay, overlapHint } from "./layout";
+import { suggestionTitle, useSuggestionMutations, useSuggestions, visibleSuggestions } from "./suggestions";
 import { type Change, WeekGrid } from "./WeekGrid";
 import { WeekList } from "./WeekList";
 import {
@@ -12,6 +13,7 @@ import {
   addDays,
   dayOf,
   formatLongDay,
+  formatClock,
   formatMinutes,
   formatWeek,
   isDayKey,
@@ -55,7 +57,7 @@ function useNow(intervalMs = 30_000) {
   return now;
 }
 
-type Editing = { entry: TimeEntry } | { block: NewBlock } | null;
+type Editing = { entry: TimeEntry } | { block: NewBlock } | { suggestion: CalendarSuggestion } | null;
 
 /**
  * Tela principal: a semana (ou um dia) em grade de horários, com os totais
@@ -79,6 +81,8 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
   const entriesQuery = useEntries(api, from, to);
   const entries = entriesQuery.data ?? [];
   const mutations = useEntryMutations(api);
+  const suggestionsQuery = useSuggestions(api, from, to);
+  const suggestionMutations = useSuggestionMutations(api);
 
   // O timer muda (play, pause, outra aba): os trechos dele são blocos daqui.
   useEffect(
@@ -97,6 +101,7 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
 
   // Com o timer rodando o bloco cresce: o relógio de 30 s já redesenha.
   const hasRunning = entries.some(isRunning);
+  const suggestions = visibleSuggestions(suggestionsQuery.data ?? [], entries, nowMs);
   const weekTotal = week.reduce((sum, d) => sum + minutesOnDay(entries, d, timeZone, nowMs), 0);
 
   const go = useCallback((next: DayKey, nextView?: CalendarView) => {
@@ -225,6 +230,7 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
           <p className="muted calendar-hint">
             Arraste num horário vazio para lançar; arraste um bloco para mover e a borda de baixo para mudar o fim.
             {hasRunning && " O bloco com ▶ é o timer rodando."}
+            {suggestions.length > 0 && " Os blocos tracejados são reuniões do Outlook: clique para lançar."}
           </p>
           <WeekGrid
             days={shownDays}
@@ -235,11 +241,43 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
             onOpen={(entry) => setEditing({ entry })}
             onChange={onChange}
             onPickDay={view === "semana" ? (d) => go(d, "dia") : undefined}
+            suggestions={suggestions}
+            onOpenSuggestion={(suggestion) => setEditing({ suggestion })}
           />
         </>
       )}
 
-      {editing && (
+      {editing && "suggestion" in editing && (
+        <EntryDialog
+          key={editing.suggestion.id}
+          api={api}
+          timeZone={timeZone}
+          block={{ startMs: Date.parse(editing.suggestion.startsAt), endMs: Date.parse(editing.suggestion.endsAt) }}
+          mutations={mutations}
+          entries={entries}
+          connectHref={connectHref}
+          onClose={close}
+          title="Lançar reunião do Outlook"
+          intro={<SuggestionIntro suggestion={editing.suggestion} timeZone={timeZone} />}
+          initialDescription={editing.suggestion.subject}
+          onCreated={(entry) =>
+            suggestionMutations.accept.mutate({ id: editing.suggestion.id, timeEntryId: entry.id })
+          }
+          extraActions={
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                suggestionMutations.dismiss.mutate(editing.suggestion.id);
+                close();
+              }}
+            >
+              Ignorar reunião
+            </button>
+          }
+        />
+      )}
+      {editing && !("suggestion" in editing) && (
         <EntryDialog
           key={"entry" in editing ? editing.entry.id : `${editing.block.startMs}`}
           api={api}
@@ -253,5 +291,31 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
         />
       )}
     </section>
+  );
+}
+
+/** Resumo da reunião no topo do formulário: o que é, quando, onde e quem marcou. */
+function SuggestionIntro({ suggestion, timeZone }: { suggestion: CalendarSuggestion; timeZone: string }) {
+  const start = Date.parse(suggestion.startsAt);
+  const end = Date.parse(suggestion.endsAt);
+  const details = [
+    `${formatClock(start, timeZone)}–${formatClock(end, timeZone)}`,
+    suggestion.location,
+    suggestion.organizer && `organizada por ${suggestion.organizer}`,
+  ].filter(Boolean);
+  return (
+    <p className="muted suggestion-intro">
+      <strong>{suggestionTitle(suggestion)}</strong> · {details.join(" · ")}
+      {suggestion.webLink && (
+        <>
+          {" · "}
+          <a href={suggestion.webLink} target="_blank" rel="noreferrer">
+            abrir no Outlook
+          </a>
+        </>
+      )}
+      <br />
+      Escolha a issue e ajuste o horário se a reunião não durou o previsto.
+    </p>
   );
 }

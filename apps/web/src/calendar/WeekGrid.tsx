@@ -1,4 +1,4 @@
-import type { TimeEntry } from "@timetrack/api-client";
+import type { CalendarSuggestion, TimeEntry } from "@timetrack/api-client";
 import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
@@ -25,6 +25,7 @@ import {
   segmentsForDay,
   snap,
 } from "./layout";
+import { type SuggestionSegment, suggestionSegments, suggestionTitle } from "./suggestions";
 import {
   type DayKey,
   addDays,
@@ -81,7 +82,8 @@ function draggedRange(drag: Drag, days: DayKey[], timeZone: string): Change | nu
 /**
  * Grade de horários de um ou mais dias (semana ou dia). Arrastar no vazio
  * desenha um bloco novo; arrastar um bloco move (inclusive para outro dia);
- * a alça de baixo muda o fim. Clique abre o bloco.
+ * a alça de baixo muda o fim. Clique abre o bloco. As reuniões do Outlook
+ * aparecem tracejadas por baixo dos blocos; clique abre a sugestão.
  */
 export function WeekGrid({
   days,
@@ -92,6 +94,8 @@ export function WeekGrid({
   onOpen,
   onChange,
   onPickDay,
+  suggestions = [],
+  onOpenSuggestion,
 }: {
   days: DayKey[];
   entries: TimeEntry[];
@@ -101,6 +105,9 @@ export function WeekGrid({
   onOpen: (entry: TimeEntry) => void;
   onChange: (change: Change) => void;
   onPickDay?: (day: DayKey) => void;
+  /** Sugestões do Outlook já filtradas (ver visibleSuggestions). */
+  suggestions?: CalendarSuggestion[];
+  onOpenSuggestion?: (suggestion: CalendarSuggestion) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const columns = useRef<(HTMLDivElement | null)[]>([]);
@@ -293,6 +300,14 @@ export function WeekGrid({
               aria-label={`Horários de ${formatWeekday(day)} ${formatDayMonth(day)}`}
               onPointerDown={(e) => onColumnDown(e, dayIndex)}
             >
+              {suggestionSegments(suggestions, day, timeZone).map((seg) => (
+                <SuggestionBlock
+                  key={seg.suggestion.id}
+                  seg={seg}
+                  timeZone={timeZone}
+                  onOpen={() => onOpenSuggestion?.(seg.suggestion)}
+                />
+              ))}
               {segmentsForDay(shown, day, timeZone, nowMs).map((seg) => (
                 <Block
                   key={seg.entry.id}
@@ -390,6 +405,48 @@ function Block({
       {!locked && !running && !seg.clippedEnd && (
         <span className="entry-resize" aria-hidden="true" onPointerDown={(e) => onDown(e, true)} />
       )}
+    </div>
+  );
+}
+
+function SuggestionBlock({
+  seg,
+  timeZone,
+  onOpen,
+}: {
+  seg: SuggestionSegment;
+  timeZone: string;
+  onOpen: () => void;
+}) {
+  const { suggestion } = seg;
+  const startMs = Date.parse(suggestion.startsAt);
+  const endMs = Date.parse(suggestion.endsAt);
+  const height = Math.max((seg.endMin - seg.startMin) * PX_PER_MIN, 14);
+  const time = `${formatClock(startMs, timeZone)}–${formatClock(endMs, timeZone)}`;
+  const title = suggestionTitle(suggestion);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className={height < 36 ? "suggestion-block entry-short" : "suggestion-block"}
+      style={{ top: seg.startMin * PX_PER_MIN, height }}
+      aria-label={`Sugestão do Outlook: ${title}, ${time}`}
+      title={`Reunião do Outlook: ${title}\n${time}${suggestion.location ? `\n${suggestion.location}` : ""}\nClique para lançar ou ignorar`}
+      data-suggestion-id={suggestion.id}
+      // Não deixa a coluna começar um bloco novo por baixo.
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
+      <span className="entry-key">{title}</span>
+      <span className="entry-time">
+        {time} · Outlook
+      </span>
     </div>
   );
 }
