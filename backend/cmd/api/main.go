@@ -20,6 +20,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/db"
 	"github.com/alveshm/timetrack/backend/internal/httpserver"
 	"github.com/alveshm/timetrack/backend/internal/jira"
+	"github.com/alveshm/timetrack/backend/internal/outlook"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
 
@@ -40,6 +41,10 @@ func run() error {
 		return err
 	}
 	jiraCfg, err := config.LoadJira(authCfg.PublicURL)
+	if err != nil {
+		return err
+	}
+	outlookCfg, err := config.LoadOutlook(authCfg.PublicURL)
 	if err != nil {
 		return err
 	}
@@ -72,6 +77,11 @@ func run() error {
 		return err
 	}
 
+	outlookSvc, err := outlook.NewService(outlookCfg, pool, logger)
+	if err != nil {
+		return err
+	}
+
 	// O hub do timer escuta o Postgres e alimenta GET /timer/events. Ele para
 	// quando o servidor começa a encerrar, fechando os fluxos abertos para o
 	// Shutdown não esperar por eles.
@@ -84,16 +94,16 @@ func run() error {
 		Addr: cfg.HTTPAddr,
 		Handler: httpserver.New(logger,
 			api.NewServer(pool, db.New(pool), cfg.Env == "development",
-				api.WithTimeEntries(pool, nil), api.WithTimer(timerHub)).WithJira(jiraSvc),
+				api.WithTimeEntries(pool, nil), api.WithTimer(timerHub), api.WithOutlook(outlookSvc)).WithJira(jiraSvc),
 			auth.New(authCfg, pool, logger),
-			jiraSvc),
+			jiraSvc, outlookSvc),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	srv.RegisterOnShutdown(stopHub)
 
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("api no ar", "addr", cfg.HTTPAddr, "password_login", authCfg.PasswordLogin, "signup", authCfg.SignupEnabled, "microsoft_login", authCfg.MicrosoftLogin(), "jira", jiraCfg.Enabled, "version", buildinfo.Version, "commit", buildinfo.Commit)
+		logger.Info("api no ar", "addr", cfg.HTTPAddr, "password_login", authCfg.PasswordLogin, "signup", authCfg.SignupEnabled, "microsoft_login", authCfg.MicrosoftLogin(), "jira", jiraCfg.Enabled, "outlook", outlookCfg.Enabled, "version", buildinfo.Version, "commit", buildinfo.Commit)
 		errCh <- srv.ListenAndServe()
 	}()
 
