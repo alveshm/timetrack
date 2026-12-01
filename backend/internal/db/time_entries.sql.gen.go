@@ -162,10 +162,15 @@ SELECT e.id, e.organization_id, e.user_id, e.jira_issue_id, e.activity_id, e.sta
        i.key        AS issue_key,
        i.summary    AS issue_summary,
        i.project_key AS issue_project_key,
-       a.name       AS activity_name
+       a.name       AS activity_name,
+       l.sync_status    AS jira_sync_status,
+       l.error_code     AS jira_sync_error_code,
+       l.last_error     AS jira_sync_error,
+       l.last_synced_at AS jira_synced_at
 FROM time_entries e
 LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
 LEFT JOIN activities a ON a.id = e.activity_id
+LEFT JOIN external_links l ON l.time_entry_id = e.id AND l.provider = 'jira'
 WHERE e.id = $1 AND e.user_id = $2 AND e.deleted_at IS NULL
 `
 
@@ -175,11 +180,15 @@ type GetTimeEntryViewParams struct {
 }
 
 type GetTimeEntryViewRow struct {
-	TimeEntry       TimeEntry
-	IssueKey        *string
-	IssueSummary    *string
-	IssueProjectKey *string
-	ActivityName    *string
+	TimeEntry         TimeEntry
+	IssueKey          *string
+	IssueSummary      *string
+	IssueProjectKey   *string
+	ActivityName      *string
+	JiraSyncStatus    *string
+	JiraSyncErrorCode *string
+	JiraSyncError     *string
+	JiraSyncedAt      *time.Time
 }
 
 func (q *Queries) GetTimeEntryView(ctx context.Context, arg GetTimeEntryViewParams) (GetTimeEntryViewRow, error) {
@@ -206,6 +215,10 @@ func (q *Queries) GetTimeEntryView(ctx context.Context, arg GetTimeEntryViewPara
 		&i.IssueSummary,
 		&i.IssueProjectKey,
 		&i.ActivityName,
+		&i.JiraSyncStatus,
+		&i.JiraSyncErrorCode,
+		&i.JiraSyncError,
+		&i.JiraSyncedAt,
 	)
 	return i, err
 }
@@ -269,10 +282,15 @@ SELECT e.id, e.organization_id, e.user_id, e.jira_issue_id, e.activity_id, e.sta
        i.key        AS issue_key,
        i.summary    AS issue_summary,
        i.project_key AS issue_project_key,
-       a.name       AS activity_name
+       a.name       AS activity_name,
+       l.sync_status    AS jira_sync_status,
+       l.error_code     AS jira_sync_error_code,
+       l.last_error     AS jira_sync_error,
+       l.last_synced_at AS jira_synced_at
 FROM time_entries e
 LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
 LEFT JOIN activities a ON a.id = e.activity_id
+LEFT JOIN external_links l ON l.time_entry_id = e.id AND l.provider = 'jira'
 WHERE e.user_id = $1
   AND e.deleted_at IS NULL
   AND e.started_at < $2::timestamptz
@@ -287,11 +305,15 @@ type ListTimeEntryViewsInRangeParams struct {
 }
 
 type ListTimeEntryViewsInRangeRow struct {
-	TimeEntry       TimeEntry
-	IssueKey        *string
-	IssueSummary    *string
-	IssueProjectKey *string
-	ActivityName    *string
+	TimeEntry         TimeEntry
+	IssueKey          *string
+	IssueSummary      *string
+	IssueProjectKey   *string
+	ActivityName      *string
+	JiraSyncStatus    *string
+	JiraSyncErrorCode *string
+	JiraSyncError     *string
+	JiraSyncedAt      *time.Time
 }
 
 // Igual a ListTimeEntriesInRange, já com a issue ou a atividade de cada bloco,
@@ -326,6 +348,10 @@ func (q *Queries) ListTimeEntryViewsInRange(ctx context.Context, arg ListTimeEnt
 			&i.IssueSummary,
 			&i.IssueProjectKey,
 			&i.ActivityName,
+			&i.JiraSyncStatus,
+			&i.JiraSyncErrorCode,
+			&i.JiraSyncError,
+			&i.JiraSyncedAt,
 		); err != nil {
 			return nil, err
 		}

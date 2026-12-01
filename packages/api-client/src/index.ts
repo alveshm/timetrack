@@ -20,6 +20,9 @@ export type JiraIssuePicker = components["schemas"]["JiraIssuePicker"];
 export type TimeEntry = components["schemas"]["TimeEntry"];
 export type TimerState = components["schemas"]["TimerState"];
 export type TimerStatus = components["schemas"]["TimerStatus"];
+export type JiraWorklogSync = components["schemas"]["JiraWorklogSync"];
+export type JiraWorklogSummary = components["schemas"]["JiraWorklogSummary"];
+export type JiraWorklogFailure = components["schemas"]["JiraWorklogFailure"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";

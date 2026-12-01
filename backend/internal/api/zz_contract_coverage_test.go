@@ -55,7 +55,7 @@ var scenarios = []string{
 	"TestPeopleOnlyTouchTheirOwnTimeEntries", "TestTimeEntryIdempotency",
 	"TestBulkCreateIsAllOrNothing", "TestApprovedEntriesAndRunningTimer",
 	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
-	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
+	"TestTimerEventsReachEveryTab", "TestForgottenTimer", "TestJiraWorklogStatusAndRetry",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.

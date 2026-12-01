@@ -32,6 +32,23 @@ type AuditLog struct {
 	At             time.Time
 }
 
+type ExternalLink struct {
+	ID               uuid.UUID
+	OrganizationID   uuid.UUID
+	TimeEntryID      uuid.UUID
+	Provider         string
+	ExternalID       *string
+	ExternalParentID *string
+	SyncStatus       string
+	SyncedVersion    *int32
+	Attempts         int32
+	ErrorCode        string
+	LastError        string
+	LastSyncedAt     *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type IdempotencyKey struct {
 	UserID      uuid.UUID
 	Key         string
