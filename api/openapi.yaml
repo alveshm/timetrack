@@ -39,6 +39,8 @@ tags:
     description: Atividades internas, para trabalho sem issue no Jira
   - name: admin
     description: Administração da organização (só papel admin)
+  - name: timesheets
+    description: Envio e aprovação semanal das horas
   - name: reports
     description: Totais de horas por pessoa, projeto Jira, épico e issue
 security:
@@ -374,7 +376,8 @@ paths:
           description: |
             `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
             timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
-            issue e sem timer pausado.
+            issue e sem timer pausado. `locked`: a semana de hoje foi enviada
+            para aprovação. `period_closed`: o admin fechou o período de hoje.
           content:
             application/json:
               schema:
@@ -1067,6 +1070,239 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /timesheets/{weekStart}:
+    parameters:
+      - $ref: "#/components/parameters/WeekStart"
+    get:
+      operationId: getMyTimesheet
+      tags: [timesheets]
+      summary: A semana da pessoa logada
+      description: |
+        Situação da semana (rascunho, enviada, aprovada ou devolvida), total e
+        os blocos que começam nela, no fuso da pessoa (ou no fuso do envio).
+      responses:
+        "200":
+          description: A semana
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timesheets/{weekStart}/submit:
+    parameters:
+      - $ref: "#/components/parameters/WeekStart"
+    post:
+      operationId: submitTimesheet
+      tags: [timesheets]
+      summary: Envia a semana para aprovação
+      description: |
+        Trava os blocos da semana até um gestor aprovar ou devolver. Pode
+        reenviar uma semana devolvida. Erros: 409 `already_submitted`,
+        `already_approved` ou `timer_running` (pare o timer antes), 422
+        `empty_week` (semana sem lançamentos).
+      responses:
+        "200":
+          description: Semana enviada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          $ref: "#/components/responses/TimesheetConflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /timesheets/{weekStart}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/WeekStart"
+    post:
+      operationId: withdrawTimesheet
+      tags: [timesheets]
+      summary: Cancela o envio de uma semana ainda não aprovada
+      description: A semana volta a rascunho e os blocos destravam. 409 `not_submitted` se ela não está enviada.
+      responses:
+        "200":
+          description: Semana de volta a rascunho
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          $ref: "#/components/responses/TimesheetConflict"
+  /team-timesheets:
+    get:
+      operationId: listTeamTimesheets
+      tags: [timesheets]
+      summary: A semana de cada pessoa que quem pede pode aprovar
+      description: |
+        Gestor vê os membros das equipes em que é gestor (`isManager`); admin
+        vê a organização toda. A própria pessoa não entra: ninguém aprova a
+        própria semana. Quem não é gestor de nenhuma equipe recebe a lista vazia.
+      parameters:
+        - name: weekStart
+          in: query
+          required: true
+          description: Segunda-feira da semana (AAAA-MM-DD)
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Pessoas e situação da semana
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamTimesheetList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /team-timesheets/{userId}/{weekStart}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/WeekStart"
+    get:
+      operationId: getTeamTimesheet
+      tags: [timesheets]
+      summary: A semana de uma pessoa da equipe, com os blocos
+      responses:
+        "200":
+          description: A semana
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /team-timesheets/{userId}/{weekStart}/approve:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/WeekStart"
+    post:
+      operationId: approveTimesheet
+      tags: [timesheets]
+      summary: Aprova uma semana enviada (gestor da equipe ou admin)
+      description: |
+        Os blocos ficam aprovados e travados. Mande `{}` ou um comentário
+        opcional. 409 `not_submitted` se a semana não está enviada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimesheetDecision"
+      responses:
+        "200":
+          description: Semana aprovada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TimesheetConflict"
+  /team-timesheets/{userId}/{weekStart}/return:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+      - $ref: "#/components/parameters/WeekStart"
+    post:
+      operationId: returnTimesheet
+      tags: [timesheets]
+      summary: Devolve uma semana para a pessoa corrigir
+      description: |
+        Exige um comentário dizendo o que corrigir. Os blocos voltam a
+        rascunho. Gestor devolve semanas enviadas; só admin devolve uma semana
+        já aprovada (409 `already_approved` para gestor). 409 `not_submitted`
+        se a semana está em rascunho ou já foi devolvida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimesheetDecision"
+      responses:
+        "200":
+          description: Semana devolvida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Timesheet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TimesheetConflict"
+  /closed-period:
+    get:
+      operationId: getClosedPeriod
+      tags: [timesheets]
+      summary: Até que dia as horas da organização estão fechadas
+      responses:
+        "200":
+          description: Período fechado (closedThrough vazio quando nada está fechado)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClosedPeriod"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    put:
+      operationId: setClosedPeriod
+      tags: [admin]
+      summary: Fecha (ou reabre) as horas até um dia (admin)
+      description: |
+        Lançamentos que começam até `closedThrough` (inclusive, no fuso de cada
+        pessoa) não podem ser criados, alterados nem excluídos. `null` reabre
+        tudo. A troca vai para o registro de auditoria.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosedPeriod"
+      responses:
+        "200":
+          description: Período fechado atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClosedPeriod"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     cookieAuth:
@@ -1124,6 +1360,14 @@ components:
       description: ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração.
       schema:
         type: string
+    WeekStart:
+      name: weekStart
+      in: path
+      required: true
+      description: Segunda-feira da semana (AAAA-MM-DD)
+      schema:
+        type: string
+        format: date
     ReportFrom:
       name: from
       in: query
@@ -1207,7 +1451,9 @@ components:
     Conflict:
       description: |
         `overlap`: o bloco se sobrepõe a outro da pessoa (ou começa depois de
-        um timer rodando). `locked`: o lançamento já foi aprovado. Na
+        um timer rodando). `locked`: o lançamento já foi aprovado ou a semana
+        dele foi enviada para aprovação. `period_closed`: o admin fechou o
+        período do lançamento. Na
         administração: `name_taken` (nome repetido) e `self_lockout`.
       content:
         application/json:
@@ -1215,8 +1461,9 @@ components:
             $ref: "#/components/schemas/Error"
     Unprocessable:
       description: |
-        `jira_issue_unknown`, `activity_unknown`, `activity_inactive`, ou
-        `idempotency_key_reused` (a chave já foi usada com outro pedido).
+        `jira_issue_unknown`, `activity_unknown`, `activity_inactive`,
+        `idempotency_key_reused` (a chave já foi usada com outro pedido) ou
+        `empty_week` (envio de semana sem lançamentos).
       content:
         application/json:
           schema:
@@ -1229,6 +1476,14 @@ components:
             $ref: "#/components/schemas/Error"
     PreconditionRequired:
       description: "`if_match_required`: mande `If-Match` com o ETag atual"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TimesheetConflict:
+      description: |
+        A semana não está na situação certa: `already_submitted`,
+        `already_approved`, `not_submitted` ou `timer_running`.
       content:
         application/json:
           schema:
@@ -1264,6 +1519,102 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    Timesheet:
+      type: object
+      required: [user, weekStart, timezone, status, totalMin, entryCount, comment, entries]
+      description: |
+        Uma semana de uma pessoa. Os blocos são os que começam entre a
+        segunda 00:00 e a segunda seguinte 00:00 no fuso `timezone`.
+      properties:
+        user:
+          $ref: "#/components/schemas/PersonRef"
+        weekStart:
+          type: string
+          format: date
+        timezone:
+          type: string
+          example: America/Sao_Paulo
+        status:
+          $ref: "#/components/schemas/TimesheetStatus"
+        totalMin:
+          type: integer
+          description: Soma dos minutos dos blocos fechados
+        entryCount:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time
+        decidedBy:
+          $ref: "#/components/schemas/PersonRef"
+        comment:
+          type: string
+          description: Motivo da devolução, ou observação da aprovação
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeEntry"
+    TimesheetStatus:
+      type: string
+      enum: [draft, submitted, approved, returned]
+      x-enum-varnames: [TimesheetDraft, TimesheetSubmitted, TimesheetApproved, TimesheetReturned]
+    TimesheetDecision:
+      type: object
+      properties:
+        comment:
+          type: string
+          maxLength: 2000
+    PersonRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+    TeamTimesheetSummary:
+      type: object
+      required: [user, status, totalMin, comment]
+      properties:
+        user:
+          $ref: "#/components/schemas/PersonRef"
+        status:
+          $ref: "#/components/schemas/TimesheetStatus"
+        totalMin:
+          type: integer
+        submittedAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time
+        comment:
+          type: string
+    TeamTimesheetList:
+      type: object
+      required: [weekStart, items]
+      properties:
+        weekStart:
+          type: string
+          format: date
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamTimesheetSummary"
+    ClosedPeriod:
+      type: object
+      required: [closedThrough]
+      properties:
+        closedThrough:
+          type: string
+          format: date
+          nullable: true
+          description: Último dia fechado (inclusive); vazio quando nada está fechado
     Activity:
       type: object
       required: [id, name, billable, active]

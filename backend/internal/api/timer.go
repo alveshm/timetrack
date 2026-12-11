@@ -145,6 +145,10 @@ func (s *Server) timerTx(ctx context.Context, p auth.Principal, out *TimerState,
 			return errTimerOverlap
 		case errors.Is(err, timer.ErrNothingToResume):
 			return errNothingToResume
+		case errors.As(err, &pgErr) && pgErr.ConstraintName == "time_entries_week_locked":
+			return errWeekLocked
+		case errors.As(err, &pgErr) && pgErr.ConstraintName == "time_entries_period_closed":
+			return errPeriodClosed
 		}
 		return err
 	}

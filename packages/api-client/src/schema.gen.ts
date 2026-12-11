@@ -746,10 +746,262 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/timesheets/{weekStart}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        /**
+         * A semana da pessoa logada
+         * @description Situação da semana (rascunho, enviada, aprovada ou devolvida), total e
+         *     os blocos que começam nela, no fuso da pessoa (ou no fuso do envio).
+         *
+         */
+        get: operations["getMyTimesheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{weekStart}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Envia a semana para aprovação
+         * @description Trava os blocos da semana até um gestor aprovar ou devolver. Pode
+         *     reenviar uma semana devolvida. Erros: 409 `already_submitted`,
+         *     `already_approved` ou `timer_running` (pare o timer antes), 422
+         *     `empty_week` (semana sem lançamentos).
+         *
+         */
+        post: operations["submitTimesheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timesheets/{weekStart}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancela o envio de uma semana ainda não aprovada
+         * @description A semana volta a rascunho e os blocos destravam. 409 `not_submitted` se ela não está enviada.
+         */
+        post: operations["withdrawTimesheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-timesheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A semana de cada pessoa que quem pede pode aprovar
+         * @description Gestor vê os membros das equipes em que é gestor (`isManager`); admin
+         *     vê a organização toda. A própria pessoa não entra: ninguém aprova a
+         *     própria semana. Quem não é gestor de nenhuma equipe recebe a lista vazia.
+         *
+         */
+        get: operations["listTeamTimesheets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-timesheets/{userId}/{weekStart}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        /** A semana de uma pessoa da equipe, com os blocos */
+        get: operations["getTeamTimesheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-timesheets/{userId}/{weekStart}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Aprova uma semana enviada (gestor da equipe ou admin)
+         * @description Os blocos ficam aprovados e travados. Mande `{}` ou um comentário
+         *     opcional. 409 `not_submitted` se a semana não está enviada.
+         *
+         */
+        post: operations["approveTimesheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/team-timesheets/{userId}/{weekStart}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Devolve uma semana para a pessoa corrigir
+         * @description Exige um comentário dizendo o que corrigir. Os blocos voltam a
+         *     rascunho. Gestor devolve semanas enviadas; só admin devolve uma semana
+         *     já aprovada (409 `already_approved` para gestor). 409 `not_submitted`
+         *     se a semana está em rascunho ou já foi devolvida.
+         *
+         */
+        post: operations["returnTimesheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/closed-period": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Até que dia as horas da organização estão fechadas */
+        get: operations["getClosedPeriod"];
+        /**
+         * Fecha (ou reabre) as horas até um dia (admin)
+         * @description Lançamentos que começam até `closedThrough` (inclusive, no fuso de cada
+         *     pessoa) não podem ser criados, alterados nem excluídos. `null` reabre
+         *     tudo. A troca vai para o registro de auditoria.
+         *
+         */
+        put: operations["setClosedPeriod"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Uma semana de uma pessoa. Os blocos são os que começam entre a
+         *     segunda 00:00 e a segunda seguinte 00:00 no fuso `timezone`.
+         *      */
+        Timesheet: {
+            user: components["schemas"]["PersonRef"];
+            /** Format: date */
+            weekStart: string;
+            /** @example America/Sao_Paulo */
+            timezone: string;
+            status: components["schemas"]["TimesheetStatus"];
+            /** @description Soma dos minutos dos blocos fechados */
+            totalMin: number;
+            entryCount: number;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            decidedBy?: components["schemas"]["PersonRef"];
+            /** @description Motivo da devolução, ou observação da aprovação */
+            comment: string;
+            entries: components["schemas"]["TimeEntry"][];
+        };
+        /** @enum {string} */
+        TimesheetStatus: "draft" | "submitted" | "approved" | "returned";
+        TimesheetDecision: {
+            comment?: string;
+        };
+        PersonRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email?: string;
+        };
+        TeamTimesheetSummary: {
+            user: components["schemas"]["PersonRef"];
+            status: components["schemas"]["TimesheetStatus"];
+            totalMin: number;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            comment: string;
+        };
+        TeamTimesheetList: {
+            /** Format: date */
+            weekStart: string;
+            items: components["schemas"]["TeamTimesheetSummary"][];
+        };
+        ClosedPeriod: {
+            /**
+             * Format: date
+             * @description Último dia fechado (inclusive); vazio quando nada está fechado
+             */
+            closedThrough: string | null;
+        };
         Activity: {
             /** Format: uuid */
             id: string;
@@ -1278,7 +1530,9 @@ export interface components {
             };
         };
         /** @description `overlap`: o bloco se sobrepõe a outro da pessoa (ou começa depois de
-         *     um timer rodando). `locked`: o lançamento já foi aprovado. Na
+         *     um timer rodando). `locked`: o lançamento já foi aprovado ou a semana
+         *     dele foi enviada para aprovação. `period_closed`: o admin fechou o
+         *     período do lançamento. Na
          *     administração: `name_taken` (nome repetido) e `self_lockout`.
          *      */
         Conflict: {
@@ -1289,8 +1543,9 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `jira_issue_unknown`, `activity_unknown`, `activity_inactive`, ou
-         *     `idempotency_key_reused` (a chave já foi usada com outro pedido).
+        /** @description `jira_issue_unknown`, `activity_unknown`, `activity_inactive`,
+         *     `idempotency_key_reused` (a chave já foi usada com outro pedido) ou
+         *     `empty_week` (envio de semana sem lançamentos).
          *      */
         Unprocessable: {
             headers: {
@@ -1311,6 +1566,17 @@ export interface components {
         };
         /** @description `if_match_required`: mande `If-Match` com o ETag atual */
         PreconditionRequired: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description A semana não está na situação certa: `already_submitted`,
+         *     `already_approved`, `not_submitted` ou `timer_running`.
+         *      */
+        TimesheetConflict: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1376,6 +1642,8 @@ export interface components {
         IdempotencyKey: string;
         /** @description ETag do lançamento (por exemplo `"3"`), lido no GET, na criação ou na última alteração. */
         IfMatch: string;
+        /** @description Segunda-feira da semana (AAAA-MM-DD) */
+        WeekStart: string;
         /**
          * @description Início do intervalo (incluído)
          * @example 2026-11-01T03:00:00Z
@@ -1739,7 +2007,8 @@ export interface operations {
             403: components["responses"]["CSRFRejected"];
             /** @description `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
              *     timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
-             *     issue e sem timer pausado.
+             *     issue e sem timer pausado. `locked`: a semana de hoje foi enviada
+             *     para aprovação. `period_closed`: o admin fechou o período de hoje.
              *      */
             409: {
                 headers: {
@@ -2510,6 +2779,252 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMyTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A semana */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    submitTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Semana enviada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            409: components["responses"]["TimesheetConflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    withdrawTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Semana de volta a rascunho */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            409: components["responses"]["TimesheetConflict"];
+        };
+    };
+    listTeamTimesheets: {
+        parameters: {
+            query: {
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Pessoas e situação da semana */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamTimesheetList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getTeamTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A semana */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    approveTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetDecision"];
+            };
+        };
+        responses: {
+            /** @description Semana aprovada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TimesheetConflict"];
+        };
+    };
+    returnTimesheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: components["parameters"]["UserId"];
+                /** @description Segunda-feira da semana (AAAA-MM-DD) */
+                weekStart: components["parameters"]["WeekStart"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimesheetDecision"];
+            };
+        };
+        responses: {
+            /** @description Semana devolvida */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timesheet"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TimesheetConflict"];
+        };
+    };
+    getClosedPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Período fechado (closedThrough vazio quando nada está fechado) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosedPeriod"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    setClosedPeriod: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClosedPeriod"];
+            };
+        };
+        responses: {
+            /** @description Período fechado atualizado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClosedPeriod"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
         };
     };
 }

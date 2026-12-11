@@ -341,6 +341,19 @@ tr.inactive td:not(.actions) {
   gap: 8px;
 }
 
+/* Aprovação semanal (M15) */
+.week-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.week-nav button,
+.decision button,
+.card .actions button:not(.button) {
+  padding: 6px 12px;
 /* Barra do timer (M09): fica no topo enquanto a página rola. */
 .timer-bar {
   position: sticky;
@@ -442,6 +455,28 @@ tr.inactive td:not(.actions) {
   background: var(--card);
   color: var(--fg);
   font: inherit;
+  cursor: pointer;
+}
+
+.sheet-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.sheet-comment {
+  padding: 8px 12px;
+  border-left: 3px solid var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 0.85rem;
 }
 
 .issue-popup {
@@ -501,6 +536,35 @@ tr.inactive td:not(.actions) {
   white-space: nowrap;
 }
 
+.badge-draft {
+  color: var(--muted);
+}
+
+.badge-submitted {
+  color: var(--warn);
+}
+
+.badge-approved {
+  color: var(--ok);
+}
+
+.badge-returned {
+  color: var(--error);
+}
+
+.decision {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.decision label {
+  display: grid;
+  gap: 4px;
+}
+
+.decision textarea {
+  font: inherit;
 .issue-summary {
   overflow: hidden;
   text-overflow: ellipsis;

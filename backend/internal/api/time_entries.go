@@ -113,6 +113,11 @@ var (
 		"o bloco se sobrepõe a outro lançamento seu (ou começa depois de um timer rodando)")
 	errLocked = newEntryError(http.StatusConflict, "locked",
 		"o lançamento já foi aprovado e não pode mudar")
+	// A semana foi enviada ou aprovada (M15): a trava vem do gatilho do banco.
+	errWeekLocked = newEntryError(http.StatusConflict, "locked",
+		"a semana deste lançamento foi enviada para aprovação ou aprovada; cancele o envio ou peça para devolver")
+	errPeriodClosed = newEntryError(http.StatusConflict, "period_closed",
+		"o período deste lançamento foi fechado pelo admin")
 	errTimerRunning = newEntryError(http.StatusConflict, "timer_running",
 		"o timer deste bloco está rodando; pare o timer em vez de editar o fim")
 	errVersionMismatch = newEntryError(http.StatusPreconditionFailed, "version_mismatch",
@@ -517,6 +522,9 @@ func (t *timeEntries) update(ctx context.Context, q *db.Queries, p auth.Principa
 	if cur.Status == "approved" {
 		return TimeEntry{}, errLocked
 	}
+	if cur.Status == "submitted" {
+		return TimeEntry{}, errWeekLocked
+	}
 
 	next := db.UpdateTimeEntryParams{
 		ID:          cur.ID,
@@ -574,8 +582,11 @@ func (t *timeEntries) delete(ctx context.Context, q *db.Queries, p auth.Principa
 	if cur.Status == "approved" {
 		return errLocked
 	}
+	if cur.Status == "submitted" {
+		return errWeekLocked
+	}
 	_, err = q.SoftDeleteTimeEntry(ctx, db.SoftDeleteTimeEntryParams{ID: id, UserID: p.UserID})
-	return err
+	return translateDBError(err)
 }
 
 func (t *timeEntries) view(ctx context.Context, q *db.Queries, p auth.Principal, id uuid.UUID) (TimeEntry, error) {
@@ -592,8 +603,15 @@ func (t *timeEntries) view(ctx context.Context, q *db.Queries, p auth.Principal,
 // translateDBError troca violações de regra do banco por erros da API.
 func translateDBError(err error) error {
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.ConstraintName == "time_entries_no_overlap" {
-		return errOverlap
+	if errors.As(err, &pgErr) {
+		switch pgErr.ConstraintName {
+		case "time_entries_no_overlap":
+			return errOverlap
+		case "time_entries_week_locked":
+			return errWeekLocked
+		case "time_entries_period_closed":
+			return errPeriodClosed
+		}
 	}
 	return err
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Activity struct {
@@ -47,6 +48,13 @@ type CalendarSuggestion struct {
 	Status         string
 	TimeEntryID    *uuid.UUID
 	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type ClosedPeriod struct {
+	OrganizationID uuid.UUID
+	ClosedThrough  pgtype.Date
+	UpdatedBy      *uuid.UUID
 	UpdatedAt      time.Time
 }
 
@@ -211,6 +219,21 @@ type Timer struct {
 	ForgottenNotifiedAt *time.Time
 	AutoPausedAt        *time.Time
 	UpdatedAt           time.Time
+}
+
+type Timesheet struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	WeekStart      pgtype.Date
+	Timezone       string
+	Status         string
+	SubmittedAt    time.Time
+	DecidedAt      *time.Time
+	DecidedBy      *uuid.UUID
+	Comment        string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type User struct {
