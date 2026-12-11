@@ -274,9 +274,10 @@ export function CalendarPage({ api, me }: { api: ApiClient; me: Me }) {
               className="button"
               onClick={() => setCopying(true)}
               title="Copiar os blocos da semana anterior para esta"
+              aria-label="Copiar semana anterior"
             >
               <CopyIcon size={16} />
-              Copiar semana anterior
+              <span className="button-label">Copiar semana anterior</span>
             </button>
             <button type="button" className="button button-primary" onClick={newEntry} title="Novo lançamento (N)">
               <PlusIcon size={16} />

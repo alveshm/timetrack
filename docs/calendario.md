@@ -5,11 +5,16 @@ A tela inicial (`/`) é o calendário da pessoa logada. Código em
 ([lancamentos.md](lancamentos.md)), o seletor de issues ([jira.md](jira.md)) e
 o timer ([timer.md](timer.md)), sem rota nova no backend.
 
+![Semana no calendário, com o resumo ao lado](capturas/calendario-semana.png)
+
+Outras capturas em [capturas/](capturas/): tema escuro, copiar a semana
+anterior, seletor do timer, resumo com a meta e a visão de dia no celular.
+
 ## O que a pessoa faz
 
 | Ação | Como |
 | --- | --- |
-| Lançar | Arrastar num horário vazio (grade de 15 min) abre o formulário já com dia, início e fim; um clique sugere 1 hora. O seletor de issues abre focado, com as recentes e as atribuídas. O botão **+ Lançamento** (ou N) e o **+ Adicionar** da lista fazem o mesmo sem arrastar. |
+| Lançar | Arrastar num horário vazio (grade de 15 min) abre o formulário já com dia, início e fim; um clique sugere 1 hora. O seletor de issues abre focado, com as recentes e as atribuídas. O botão **Lançamento** (ou N) e o **+ Adicionar** da lista fazem o mesmo sem arrastar. |
 | Mover | Arrastar o bloco, inclusive para outro dia da semana. |
 | Mudar o fim | Arrastar a borda de baixo do bloco. |
 | Editar ou excluir | Clicar no bloco (ou Enter com ele focado): troca issue ou atividade, horários e descrição; excluir pede confirmação e mostra um aviso com **Desfazer** (cria o bloco de novo). |
