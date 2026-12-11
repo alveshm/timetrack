@@ -12,8 +12,9 @@ import (
 // ordem dos arquivos: a conferência precisa vir depois de todos os cenários.
 
 // TestContractCoverage confere que cada resposta que o contrato declara para
-// /time-entries e /timer apareceu em algum teste acima (e passou pela validação do
-// contrato). Roda por último; com -run parcial, é pulado.
+// /time-entries, /timer, /reports, /calendar-suggestions e
+// /integrations/outlook apareceu em algum teste acima (e passou pela
+// validação do contrato). Roda por último; com -run parcial, é pulado.
 func TestContractCoverage(t *testing.T) {
 	coverage.Lock()
 	defer coverage.Unlock()
@@ -29,7 +30,8 @@ func TestContractCoverage(t *testing.T) {
 	var missing []string
 	for path, item := range spec.Paths.Map() {
 		if !strings.HasPrefix(path, "/time-entries") && !strings.HasPrefix(path, "/timer") &&
-			!strings.HasPrefix(path, "/reports") {
+			!strings.HasPrefix(path, "/reports") && !strings.HasPrefix(path, "/calendar-suggestions") &&
+			!strings.HasPrefix(path, "/integrations/outlook") {
 			continue
 		}
 		for _, op := range item.Operations() {
@@ -59,6 +61,7 @@ var scenarios = []string{
 	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
 	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
 	"TestHoursReportTotals", "TestHoursReportScope", "TestHoursReportCSV", "TestHoursReportValidation",
+	"TestCalendarSuggestions", "TestOutlookConnectionRoutes",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.
