@@ -51,6 +51,9 @@ type fakeAtlassian struct {
 	noWorklogFor []string
 	// onWorklog roda (sem a trava) antes de cada chamada de worklog.
 	onWorklog func(method string)
+	// Projetos onde se cria issues (fakecreate_test.go).
+	projects map[string]*fakeProject
+	created  []map[string]any // corpos de POST /issue, em ordem
 }
 
 func newFakeAtlassian(t *testing.T) *fakeAtlassian {
@@ -96,6 +99,7 @@ func newFakeAtlassian(t *testing.T) *fakeAtlassian {
 	}))
 	f.issueRoutes(mux)
 	f.worklogRoutes(mux)
+	f.createRoutes(mux)
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	return f

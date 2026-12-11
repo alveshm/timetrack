@@ -77,6 +77,12 @@ func newApp(t *testing.T) *app {
 	return newAppWith(t)
 }
 
+// newAppWithJira é newApp com uma integração do Jira (nil: sem Jira).
+func newAppWithJira(t *testing.T, j api.JiraIntegration) *app {
+	t.Helper()
+	return newAppWith(t, func(s *api.Server) { s.WithJira(j) })
+}
+
 // newAppWith é o newApp com partes opcionais a mais (por exemplo WithOutlook).
 func newAppWith(t *testing.T, extra ...api.Option) *app {
 	t.Helper()
