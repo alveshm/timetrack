@@ -27,14 +27,22 @@ tags:
     description: Quem está logado
   - name: time-entries
     description: Lançamentos de horas (blocos do calendário)
+  - name: timer
+    description: Timer de play e pause (cada trecho vira um lançamento)
   - name: integrations
-    description: Conexões da pessoa com sistemas externos (Jira)
+    description: Conexões da pessoa com sistemas externos (Jira, agenda do Outlook)
+  - name: suggestions
+    description: Reuniões do Outlook sugeridas como lançamentos
+  - name: issues
+    description: Issues do Jira para os lançamentos
   - name: activities
     description: Atividades internas, para trabalho sem issue no Jira
   - name: admin
     description: Administração da organização (só papel admin)
   - name: timesheets
     description: Envio e aprovação semanal das horas
+  - name: reports
+    description: Totais de horas por pessoa, projeto Jira, épico e issue
 security:
   - cookieAuth: []
 paths:
@@ -288,6 +296,194 @@ paths:
           $ref: "#/components/responses/Conflict"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+  /timer:
+    get:
+      operationId: getTimer
+      tags: [timer]
+      summary: Estado do timer da pessoa
+      description: |
+        `running` com o trecho aberto, `paused` com a issue em que parou, ou
+        `idle`. A barra do topo carrega isto ao abrir e depois acompanha
+        `GET /timer/events`.
+      responses:
+        "200":
+          description: Estado do timer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/start:
+    post:
+      operationId: startTimer
+      tags: [timer]
+      summary: Play
+      description: |
+        Abre um trecho agora na issue (`jiraIssueKey`) ou atividade
+        (`activityId`). Com `{}`, retoma a issue do timer pausado.
+        Se outra issue estiver rodando, aquele trecho é fechado agora (pause
+        automático); se for a mesma, nada muda. Trechos com menos de 1 minuto
+        são descartados ao fechar.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimerStart"
+      responses:
+        "200":
+          description: Estado do timer depois do play
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "409":
+          description: |
+            `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
+            timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
+            issue e sem timer pausado. `locked`: a semana de hoje foi enviada
+            para aprovação. `period_closed`: o admin fechou o período de hoje.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /timer/pause:
+    post:
+      operationId: pauseTimer
+      tags: [timer]
+      summary: Pause
+      description: |
+        Fecha o trecho aberto agora; a issue continua na barra para um novo
+        play. Sem trecho aberto, devolve o estado sem mudar nada.
+      responses:
+        "200":
+          description: Estado do timer depois do pause
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/stop:
+    post:
+      operationId: stopTimer
+      tags: [timer]
+      summary: Parar
+      description: Fecha o trecho aberto, se houver, e limpa a barra.
+      responses:
+        "200":
+          description: Estado do timer depois de parar (`idle`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimerState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /timer/events:
+    get:
+      operationId: getTimerEvents
+      tags: [timer]
+      summary: Mudanças do timer em tempo real (Server-Sent Events)
+      description: |
+        Fluxo `text/event-stream`. Logo ao conectar e a cada mudança do timer
+        da pessoa (em qualquer aba, aparelho ou pelo job de timer esquecido)
+        chega um evento `timer` cujo `data` é um `TimerState` em JSON. Um
+        comentário (`: ping`) a cada 25 s mantém a conexão viva. A API fecha o
+        fluxo depois de alguns minutos para conferir a sessão de novo; o
+        `EventSource` do navegador reconecta sozinho.
+      responses:
+        "200":
+          description: Fluxo de eventos
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /reports/hours:
+    get:
+      operationId: getHoursReport
+      tags: [reports]
+      summary: Total de horas agrupado por pessoa, projeto, épico ou issue
+      description: |
+        Soma os lançamentos fechados que tocam `[from, to)`, cortando nas
+        bordas: um bloco das 23:00 às 01:00 conta só a parte dentro do
+        intervalo. O timer rodando não entra. O intervalo vai até 366 dias.
+
+        Cada lançamento conta minutos inteiros (como `durationMin`), e a soma
+        das linhas é sempre `totalMinutes`.
+
+        Quem cada pessoa enxerga: `admin` vê a organização toda; os outros
+        veem as próprias horas e as dos membros das equipes em que são
+        gestores. `scope` diz qual dos casos valeu. Pedir em `userId` alguém
+        fora desse alcance dá 403 `forbidden`.
+
+        Lançamentos em atividades internas não têm projeto, épico nem issue:
+        quando `groupBy` tem `project`, `epic` ou `issue`, eles são agrupados
+        pela atividade (`activity`).
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportGroupBy"
+        - $ref: "#/components/parameters/ReportUserId"
+        - $ref: "#/components/parameters/ReportProjectKey"
+      responses:
+        "200":
+          description: Totais do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoursReport"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /reports/hours.csv:
+    get:
+      operationId: exportHoursReport
+      tags: [reports]
+      summary: O mesmo relatório em CSV
+      description: |
+        Mesmos parâmetros e regras de `GET /reports/hours`. O arquivo vem em
+        UTF-8 com BOM, separado por `;` e com vírgula decimal, para abrir
+        direto no Excel em português. Tem uma coluna por agrupamento (chave e
+        nome), depois `Horas` (com duas casas) e `Minutos`, e uma última linha
+        `Total`.
+      parameters:
+        - $ref: "#/components/parameters/ReportFrom"
+        - $ref: "#/components/parameters/ReportTo"
+        - $ref: "#/components/parameters/ReportGroupBy"
+        - $ref: "#/components/parameters/ReportUserId"
+        - $ref: "#/components/parameters/ReportProjectKey"
+      responses:
+        "200":
+          description: Planilha CSV
+          headers:
+            Content-Disposition:
+              description: Nome sugerido do arquivo (`attachment; filename="horas-2026-12-01-a-2026-12-07.csv"`)
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /integrations/jira:
     get:
       operationId: getJiraConnection
@@ -339,6 +535,217 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "409":
           description: A pessoa não tem o Jira conectado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "502":
+          description: O Jira não respondeu ou respondeu com erro
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /integrations/outlook:
+    get:
+      operationId: getOutlookConnection
+      tags: [integrations]
+      summary: Estado da conexão da pessoa com a agenda do Outlook
+      description: |
+        Não chama a Microsoft: devolve o que está gravado. Para conectar, o
+        navegador abre `connectUrl` (`GET /api/v1/integrations/outlook/connect`),
+        que leva à tela de consentimento da Microsoft e volta para o sistema
+        com `?outlook=connected` ou `?outlook_error=<código>`. A conta Microsoft
+        é conectada à parte do login (que é por e-mail e senha), como o Jira.
+      responses:
+        "200":
+          description: Estado da conexão
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlookConnection"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    delete:
+      operationId: deleteOutlookConnection
+      tags: [integrations]
+      summary: Desconecta a agenda do Outlook
+      description: |
+        Cancela a assinatura de webhook no Graph (se der), apaga os tokens e as
+        sugestões ainda não usadas. Não falha se a pessoa não estava conectada.
+        Os lançamentos criados a partir de sugestões ficam.
+      responses:
+        "204":
+          description: Desconectado
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /integrations/outlook/sync:
+    post:
+      operationId: syncOutlookCalendar
+      tags: [integrations]
+      summary: Pede uma leitura da agenda agora
+      description: |
+        Só pede: o worker lê a agenda em segundos e as sugestões aparecem no
+        calendário na próxima atualização dele. Sem o botão, a agenda é lida
+        quando o Graph avisa de uma mudança (webhook) e a cada poucos minutos.
+      responses:
+        "202":
+          description: Leitura pedida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlookConnection"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: "`outlook_not_configured`, `outlook_not_connected` ou `outlook_needs_reauth`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /calendar-suggestions:
+    get:
+      operationId: listCalendarSuggestions
+      tags: [suggestions]
+      summary: Sugestões abertas num intervalo
+      description: |
+        Reuniões do Outlook da pessoa logada que tocam `[from, to)` e ainda não
+        viraram lançamento nem foram ignoradas, em ordem de início. O
+        calendário mostra cada uma como bloco tracejado. O intervalo vai até
+        62 dias.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-30T03:00:00Z"
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-07T03:00:00Z"
+      responses:
+        "200":
+          description: Sugestões do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /calendar-suggestions/{suggestionId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    post:
+      operationId: acceptCalendarSuggestion
+      tags: [suggestions]
+      summary: Marca a sugestão como lançada
+      description: |
+        O calendário cria o lançamento com `POST /time-entries` (com os
+        horários e o assunto da reunião, que a pessoa pode ajustar) e depois
+        chama esta rota com o id do lançamento. A sugestão sai do calendário.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarSuggestionAccept"
+      responses:
+        "200":
+          description: Sugestão aceita
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestion"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: "`time_entry_unknown`: o lançamento não existe ou não é da pessoa"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /calendar-suggestions/{suggestionId}/dismiss:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    post:
+      operationId: dismissCalendarSuggestion
+      tags: [suggestions]
+      summary: Ignora a sugestão
+      description: A sugestão sai do calendário e não volta, mesmo se a reunião mudar de horário.
+      responses:
+        "200":
+          description: Sugestão ignorada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestion"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /jira/issues/picker:
+    get:
+      operationId: pickJiraIssues
+      tags: [issues]
+      summary: Issues para o seletor de um bloco
+      description: |
+        Sem `q`, devolve as issues recentes da pessoa (as últimas em que ela
+        lançou horas aqui e as últimas que abriu no Jira) e as abertas
+        atribuídas a ela. Com `q`, busca:
+
+        - um link do Jira (`https://empresa.atlassian.net/browse/PROJ-123`,
+          ou um link de quadro com `selectedIssue=PROJ-123`) traz essa issue;
+        - uma chave (`PROJ-123`, sem diferença de maiúsculas) traz essa issue
+          primeiro e, depois, as que têm o texto no título;
+        - qualquer outro texto busca no título das issues.
+
+        Tudo sai do Jira com a conta da pessoa, então ela só vê o que o Jira
+        deixa ela ver. As issues devolvidas ficam na cópia local
+        (`jira_issues`) para os lançamentos apontarem para elas.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: Chave, link ou texto. Espaços nas pontas são ignorados.
+          schema:
+            type: string
+            maxLength: 500
+        - name: limit
+          in: query
+          required: false
+          description: Máximo de issues por seção.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: Issues encontradas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraIssuePicker"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: |
+            O Jira não está pronto para a pessoa: `jira_not_configured`,
+            `jira_not_connected` ou `jira_needs_reauth`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: "`q` é um link de outro site (`jira_other_site`) ou de algo que não é issue (`jira_link_unknown`)"
           content:
             application/json:
               schema:
@@ -875,6 +1282,13 @@ components:
       schema:
         type: string
         format: uuid
+    SuggestionId:
+      name: suggestionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     TeamId:
       name: teamId
       in: path
@@ -909,6 +1323,61 @@ components:
       schema:
         type: string
         format: date
+    ReportFrom:
+      name: from
+      in: query
+      required: true
+      description: Início do intervalo (incluído)
+      schema:
+        type: string
+        format: date-time
+      example: "2026-11-01T03:00:00Z"
+    ReportTo:
+      name: to
+      in: query
+      required: true
+      description: Fim do intervalo (excluído)
+      schema:
+        type: string
+        format: date-time
+      example: "2026-12-01T03:00:00Z"
+    ReportGroupBy:
+      name: groupBy
+      in: query
+      required: false
+      description: |
+        Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+        parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+        agrupa por projeto.
+      style: form
+      explode: true
+      schema:
+        type: array
+        minItems: 1
+        maxItems: 4
+        items:
+          $ref: "#/components/schemas/ReportDimension"
+    ReportUserId:
+      name: userId
+      in: query
+      required: false
+      description: Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga.
+      style: form
+      explode: true
+      schema:
+        type: array
+        maxItems: 200
+        items:
+          type: string
+          format: uuid
+    ReportProjectKey:
+      name: projectKey
+      in: query
+      required: false
+      description: Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora).
+      schema:
+        type: string
+        example: PROJ
   headers:
     ETag:
       description: Versão do lançamento, para mandar de volta em `If-Match`.
@@ -1307,6 +1776,165 @@ components:
           type: string
         displayName:
           type: string
+    OutlookConnection:
+      type: object
+      required: [status, connectUrl, notifications]
+      properties:
+        status:
+          $ref: "#/components/schemas/OutlookConnectionStatus"
+        connectUrl:
+          type: string
+          description: Endereço que o navegador abre para conectar (ou reconectar).
+          example: /api/v1/integrations/outlook/connect
+        account:
+          $ref: "#/components/schemas/OutlookAccount"
+        connectedAt:
+          type: string
+          format: date-time
+        lastSyncedAt:
+          type: string
+          format: date-time
+          description: Última leitura da agenda (com ou sem erro).
+        lastError:
+          type: string
+          description: Motivo de `needs_reauth`, ou o erro da última leitura.
+        notifications:
+          type: boolean
+          description: |
+            A assinatura de webhook do Graph está valendo: reuniões novas
+            chegam em segundos. Sem ela, chegam pela leitura periódica.
+    OutlookConnectionStatus:
+      type: string
+      description: |
+        `not_configured`: o sistema não tem registro de app da Microsoft.
+        `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+        `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+      enum: [not_configured, not_connected, connected, needs_reauth]
+      x-enum-varnames: [OutlookNotConfigured, OutlookNotConnected, OutlookConnected, OutlookNeedsReauth]
+    OutlookAccount:
+      type: object
+      required: [displayName, email]
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+    CalendarSuggestion:
+      type: object
+      required: [id, source, subject, startsAt, endsAt, location, organizer, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [outlook]
+          x-enum-varnames: [SuggestionSourceOutlook]
+        subject:
+          type: string
+          description: Assunto da reunião (pode vir vazio).
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        location:
+          type: string
+        organizer:
+          type: string
+        webLink:
+          type: string
+          description: Link da reunião no Outlook na web.
+        status:
+          type: string
+          enum: [open, accepted, dismissed]
+          x-enum-varnames: [SuggestionOpen, SuggestionAccepted, SuggestionDismissed]
+        timeEntryId:
+          type: string
+          format: uuid
+          description: Lançamento criado a partir da sugestão (status `accepted`).
+    CalendarSuggestionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarSuggestion"
+    CalendarSuggestionAccept:
+      type: object
+      required: [timeEntryId]
+      properties:
+        timeEntryId:
+          type: string
+          format: uuid
+    JiraIssuePicker:
+      type: object
+      required: [recent, assigned, results]
+      properties:
+        query:
+          type: string
+          description: O `q` recebido, sem espaços nas pontas. Ausente sem `q`.
+        match:
+          type: string
+          description: |
+            Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+            `text` (busca no título). Ausente sem `q`.
+          enum: [link, key, text]
+        recent:
+          type: array
+          description: Sem `q`, issues recentes da pessoa, da mais recente para a mais antiga. Com `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+        assigned:
+          type: array
+          description: |
+            Sem `q`, issues não concluídas atribuídas à pessoa, das mais
+            atualizadas para as menos, sem repetir as de `recent`. Com `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+        results:
+          type: array
+          description: Com `q`, o que a busca achou (a issue da chave ou do link vem primeiro). Sem `q`, vazia.
+          items:
+            $ref: "#/components/schemas/JiraIssue"
+    JiraIssue:
+      type: object
+      required: [id, key, summary, projectKey, projectName, issueType, statusCategory, url]
+      properties:
+        id:
+          type: string
+          description: Id numérico da issue no Jira.
+          example: "10042"
+        key:
+          type: string
+          example: PROJ-123
+        summary:
+          type: string
+        projectKey:
+          type: string
+        projectName:
+          type: string
+        issueType:
+          type: string
+          example: Tarefa
+        statusCategory:
+          $ref: "#/components/schemas/JiraStatusCategory"
+        status:
+          type: string
+          description: Nome do status no Jira (por exemplo, Em andamento).
+        parentKey:
+          type: string
+          description: Chave da issue pai (épico ou issue de uma subtarefa).
+        url:
+          type: string
+          description: Link da issue no Jira.
+          example: https://empresa.atlassian.net/browse/PROJ-123
+    JiraStatusCategory:
+      type: string
+      description: "`new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída)."
+      enum: [new, indeterminate, done]
     OrganizationRef:
       type: object
       required: [id, name]
@@ -1372,6 +2000,107 @@ components:
         index:
           type: integer
           description: Posição (a partir de 0) do item que falhou, quando o erro é de um item.
+    ReportDimension:
+      type: string
+      enum: [user, project, epic, issue]
+    ReportScope:
+      type: string
+      enum: [self, teams, organization]
+      description: |
+        `self`: só a própria pessoa. `teams`: ela e os membros das equipes em
+        que é gestora. `organization`: todo mundo (admin).
+    HoursReport:
+      type: object
+      required: [from, to, groupBy, scope, totalMinutes, entryCount, rows]
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        groupBy:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportDimension"
+        scope:
+          $ref: "#/components/schemas/ReportScope"
+        totalMinutes:
+          type: integer
+        entryCount:
+          type: integer
+          description: Lançamentos somados
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/HoursReportRow"
+    HoursReportRow:
+      type: object
+      required: [minutes, entryCount]
+      description: |
+        Uma combinação dos agrupamentos pedidos. Só vêm os campos dos
+        agrupamentos em `groupBy` (`epic` sempre vem, `null` quando não se
+        aplica); lançamentos em atividade interna trazem `activity` no lugar
+        de `project`, `epic` e `issue`.
+      properties:
+        user:
+          $ref: "#/components/schemas/ReportUser"
+        project:
+          $ref: "#/components/schemas/ReportProject"
+        epic:
+          $ref: "#/components/schemas/ReportEpic"
+        issue:
+          $ref: "#/components/schemas/ReportIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        minutes:
+          type: integer
+        entryCount:
+          type: integer
+    ReportUser:
+      type: object
+      required: [id, name, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+    ReportProject:
+      type: object
+      required: [key, name]
+      properties:
+        key:
+          type: string
+          example: PROJ
+        name:
+          type: string
+    ReportEpic:
+      type: object
+      required: [key, summary]
+      nullable: true
+      description: |
+        Épico da issue: ela mesma, se for um épico; senão o pai, ou o avô
+        quando a issue é uma subtarefa (pela cópia local do Jira). `null`
+        quando a issue não tem épico ou a linha não é agrupada por épico.
+        `summary` fica vazio se o épico ainda não está na cópia local.
+      properties:
+        key:
+          type: string
+          example: PROJ-10
+        summary:
+          type: string
+    ReportIssue:
+      type: object
+      required: [key, summary]
+      properties:
+        key:
+          type: string
+          example: PROJ-123
+        summary:
+          type: string
     TimeEntry:
       type: object
       required: [id, startedAt, endedAt, durationMin, description, source, status, version, createdAt, updatedAt]
@@ -1491,6 +2220,63 @@ components:
         endedAt:
           type: string
           format: date-time
+        description:
+          type: string
+          maxLength: 2000
+    TimerStatus:
+      type: string
+      enum: [idle, running, paused]
+    TimerState:
+      type: object
+      required: [status, description, accumulatedSec, serverTime]
+      properties:
+        status:
+          $ref: "#/components/schemas/TimerStatus"
+        jiraIssue:
+          $ref: "#/components/schemas/TimeEntryIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        description:
+          type: string
+        entry:
+          $ref: "#/components/schemas/TimeEntry"
+        sessionStartedAt:
+          type: string
+          format: date-time
+          description: Primeiro play nesta issue desde o último parar ou troca de issue.
+        accumulatedSec:
+          type: integer
+          format: int64
+          description: |
+            Segundos dos trechos já fechados desta sessão, sem o trecho que está
+            rodando. Tempo corrido na barra = accumulatedSec + (agora - entry.startedAt).
+        serverTime:
+          type: string
+          format: date-time
+          description: Hora do servidor na resposta, para corrigir o relógio do navegador.
+        forgottenAt:
+          type: string
+          format: date-time
+          description: O trecho atual passou do limite de timer esquecido e a pessoa foi avisada.
+        autoPausedAt:
+          type: string
+          format: date-time
+          description: O sistema fechou o trecho no fim do dia; vale revisar o bloco no calendário.
+        discardedShortSegment:
+          type: boolean
+          description: Só em respostas de play, pause e parar. O trecho fechado tinha menos de 1 minuto e foi descartado.
+    TimerStart:
+      type: object
+      description: |
+        Informe `jiraIssueKey` ou `activityId`, ou nenhum (`{}`) para retomar
+        o timer pausado.
+      properties:
+        jiraIssueKey:
+          type: string
+          example: PROJ-123
+        activityId:
+          type: string
+          format: uuid
         description:
           type: string
           maxLength: 2000

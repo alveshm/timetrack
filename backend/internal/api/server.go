@@ -40,11 +40,17 @@ type Server struct {
 	store Store
 	// entries atende /time-entries (ver WithTimeEntries).
 	entries *timeEntries
+	// clock troca o relógio dos lançamentos e do timer (ver WithClock).
+	clock func() time.Time
+	// timerHub entrega as mudanças do timer em /timer/events (ver WithTimer).
+	timerHub *TimerHub
 	// exposeErrors inclui a mensagem de erro real das dependências no health
 	// check. Fica ligado só em desenvolvimento para não vazar hosts e usuários.
 	exposeErrors bool
 	// jira é a integração com o Jira (M05). Nil responde not_configured.
 	jira JiraIntegration
+	// outlook é a agenda do Outlook (M14). Nil responde not_configured.
+	outlook OutlookIntegration
 }
 
 var _ StrictServerInterface = (*Server)(nil)
@@ -52,6 +58,12 @@ var _ StrictServerInterface = (*Server)(nil)
 // Option liga partes opcionais do Server. Cada módulo que precisa de
 // dependências próprias traz a sua (WithTimeEntries, por exemplo).
 type Option func(*Server)
+
+// WithClock troca o relógio usado pelos lançamentos e pelo timer (padrão
+// time.Now). Serve para testes que avançam o tempo.
+func WithClock(now func() time.Time) Option {
+	return func(s *Server) { s.clock = now }
+}
 
 // NewServer cria a implementação dos handlers.
 func NewServer(db Pinger, users Users, exposeErrors bool, opts ...Option) *Server {
@@ -61,6 +73,9 @@ func NewServer(db Pinger, users Users, exposeErrors bool, opts ...Option) *Serve
 	}
 	for _, o := range opts {
 		o(s)
+	}
+	if s.clock != nil && s.entries != nil {
+		s.entries.now = s.clock
 	}
 	return s
 }

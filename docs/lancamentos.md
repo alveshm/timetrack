@@ -32,7 +32,8 @@ enxerga só os lançamentos da pessoa logada; mutações precisam de `X-CSRF-Tok
   `locked`), e o período fechado pelo admin dá 409 `period_closed`. Ver
   [aprovacao.md](aprovacao.md).
 - **Timer rodando** (`endedAt` vazio) aceita troca de issue, descrição e
-  início, mas o fim só muda pelas rotas de timer (M09): 409 `timer_running`.
+  início, mas o fim só muda pelas rotas de timer (ver [timer.md](timer.md)):
+  409 `timer_running`.
 
 ## Concorrência: `If-Match`
 

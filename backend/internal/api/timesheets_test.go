@@ -18,13 +18,6 @@ const (
 	nextWeek = "2026-12-07"
 )
 
-func (a *app) exec(sql string, args ...any) {
-	a.t.Helper()
-	if _, err := a.pool.Exec(context.Background(), sql, args...); err != nil {
-		a.t.Fatal(err)
-	}
-}
-
 // team cria uma equipe com o gestor e os membros.
 func (a *app) team(name string, manager *person, members ...*person) {
 	a.t.Helper()
@@ -237,4 +230,27 @@ func TestClosedPeriod(t *testing.T) {
 	}
 	ana.do(http.MethodPost, "/timesheets/"+thisWeek+"/withdraw", nil, nil).want(http.StatusOK)
 	ana.do(http.MethodDelete, "/time-entries/"+e.Id.String(), nil, nil).want(http.StatusNoContent)
+}
+
+func TestTimerInLockedWeek(t *testing.T) {
+	a := newApp(t)
+	ana := a.login("ana@empresa.test")
+	s := a.seed(ana.me.Organization.Id)
+	week := mondayOfNow(t, a)
+	// Um bloco hoje para a semana atual poder ser enviada.
+	a.exec(`INSERT INTO time_entries (organization_id, user_id, jira_issue_id, started_at, ended_at)
+	        VALUES ($1, $2, '10001', now() - interval '2 hours', now() - interval '1 hour')`, ana.me.Organization.Id, ana.me.Id)
+	ana.do(http.MethodPost, "/timesheets/"+week+"/submit", nil, nil).want(http.StatusOK)
+	ana.do(http.MethodPost, "/timer/start", map[string]any{"jiraIssueKey": s.issueKey}, nil).wantError(http.StatusConflict, "locked")
+}
+
+// mondayOfNow é a segunda-feira da semana atual no fuso da pessoa (o do banco).
+func mondayOfNow(t *testing.T, a *app) string {
+	t.Helper()
+	var d string
+	if err := a.pool.QueryRow(context.Background(),
+		`SELECT to_char(date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo'), 'YYYY-MM-DD')`).Scan(&d); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }

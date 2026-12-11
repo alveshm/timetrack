@@ -151,6 +151,182 @@ export interface paths {
         patch: operations["updateTimeEntry"];
         trace?: never;
     };
+    "/timer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado do timer da pessoa
+         * @description `running` com o trecho aberto, `paused` com a issue em que parou, ou
+         *     `idle`. A barra do topo carrega isto ao abrir e depois acompanha
+         *     `GET /timer/events`.
+         *
+         */
+        get: operations["getTimer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Play
+         * @description Abre um trecho agora na issue (`jiraIssueKey`) ou atividade
+         *     (`activityId`). Com `{}`, retoma a issue do timer pausado.
+         *     Se outra issue estiver rodando, aquele trecho é fechado agora (pause
+         *     automático); se for a mesma, nada muda. Trechos com menos de 1 minuto
+         *     são descartados ao fechar.
+         *
+         */
+        post: operations["startTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause
+         * @description Fecha o trecho aberto agora; a issue continua na barra para um novo
+         *     play. Sem trecho aberto, devolve o estado sem mudar nada.
+         *
+         */
+        post: operations["pauseTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Parar
+         * @description Fecha o trecho aberto, se houver, e limpa a barra.
+         */
+        post: operations["stopTimer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/timer/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mudanças do timer em tempo real (Server-Sent Events)
+         * @description Fluxo `text/event-stream`. Logo ao conectar e a cada mudança do timer
+         *     da pessoa (em qualquer aba, aparelho ou pelo job de timer esquecido)
+         *     chega um evento `timer` cujo `data` é um `TimerState` em JSON. Um
+         *     comentário (`: ping`) a cada 25 s mantém a conexão viva. A API fecha o
+         *     fluxo depois de alguns minutos para conferir a sessão de novo; o
+         *     `EventSource` do navegador reconecta sozinho.
+         *
+         */
+        get: operations["getTimerEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/hours": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Total de horas agrupado por pessoa, projeto, épico ou issue
+         * @description Soma os lançamentos fechados que tocam `[from, to)`, cortando nas
+         *     bordas: um bloco das 23:00 às 01:00 conta só a parte dentro do
+         *     intervalo. O timer rodando não entra. O intervalo vai até 366 dias.
+         *
+         *     Cada lançamento conta minutos inteiros (como `durationMin`), e a soma
+         *     das linhas é sempre `totalMinutes`.
+         *
+         *     Quem cada pessoa enxerga: `admin` vê a organização toda; os outros
+         *     veem as próprias horas e as dos membros das equipes em que são
+         *     gestores. `scope` diz qual dos casos valeu. Pedir em `userId` alguém
+         *     fora desse alcance dá 403 `forbidden`.
+         *
+         *     Lançamentos em atividades internas não têm projeto, épico nem issue:
+         *     quando `groupBy` tem `project`, `epic` ou `issue`, eles são agrupados
+         *     pela atividade (`activity`).
+         *
+         */
+        get: operations["getHoursReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/hours.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * O mesmo relatório em CSV
+         * @description Mesmos parâmetros e regras de `GET /reports/hours`. O arquivo vem em
+         *     UTF-8 com BOM, separado por `;` e com vírgula decimal, para abrir
+         *     direto no Excel em português. Tem uma coluna por agrupamento (chave e
+         *     nome), depois `Horas` (com duas casas) e `Minutos`, e uma última linha
+         *     `Total`.
+         *
+         */
+        get: operations["exportHoursReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/jira": {
         parameters: {
             query?: never;
@@ -198,6 +374,165 @@ export interface paths {
          *
          */
         post: operations["verifyJiraConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado da conexão da pessoa com a agenda do Outlook
+         * @description Não chama a Microsoft: devolve o que está gravado. Para conectar, o
+         *     navegador abre `connectUrl` (`GET /api/v1/integrations/outlook/connect`),
+         *     que leva à tela de consentimento da Microsoft e volta para o sistema
+         *     com `?outlook=connected` ou `?outlook_error=<código>`. A conta Microsoft
+         *     é conectada à parte do login (que é por e-mail e senha), como o Jira.
+         *
+         */
+        get: operations["getOutlookConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Desconecta a agenda do Outlook
+         * @description Cancela a assinatura de webhook no Graph (se der), apaga os tokens e as
+         *     sugestões ainda não usadas. Não falha se a pessoa não estava conectada.
+         *     Os lançamentos criados a partir de sugestões ficam.
+         *
+         */
+        delete: operations["deleteOutlookConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/outlook/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pede uma leitura da agenda agora
+         * @description Só pede: o worker lê a agenda em segundos e as sugestões aparecem no
+         *     calendário na próxima atualização dele. Sem o botão, a agenda é lida
+         *     quando o Graph avisa de uma mudança (webhook) e a cada poucos minutos.
+         *
+         */
+        post: operations["syncOutlookCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sugestões abertas num intervalo
+         * @description Reuniões do Outlook da pessoa logada que tocam `[from, to)` e ainda não
+         *     viraram lançamento nem foram ignoradas, em ordem de início. O
+         *     calendário mostra cada uma como bloco tracejado. O intervalo vai até
+         *     62 dias.
+         *
+         */
+        get: operations["listCalendarSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions/{suggestionId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marca a sugestão como lançada
+         * @description O calendário cria o lançamento com `POST /time-entries` (com os
+         *     horários e o assunto da reunião, que a pessoa pode ajustar) e depois
+         *     chama esta rota com o id do lançamento. A sugestão sai do calendário.
+         *
+         */
+        post: operations["acceptCalendarSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions/{suggestionId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ignora a sugestão
+         * @description A sugestão sai do calendário e não volta, mesmo se a reunião mudar de horário.
+         */
+        post: operations["dismissCalendarSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/jira/issues/picker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Issues para o seletor de um bloco
+         * @description Sem `q`, devolve as issues recentes da pessoa (as últimas em que ela
+         *     lançou horas aqui e as últimas que abriu no Jira) e as abertas
+         *     atribuídas a ela. Com `q`, busca:
+         *
+         *     - um link do Jira (`https://empresa.atlassian.net/browse/PROJ-123`,
+         *       ou um link de quadro com `selectedIssue=PROJ-123`) traz essa issue;
+         *     - uma chave (`PROJ-123`, sem diferença de maiúsculas) traz essa issue
+         *       primeiro e, depois, as que têm o texto no título;
+         *     - qualquer outro texto busca no título das issues.
+         *
+         *     Tudo sai do Jira com a conta da pessoa, então ela só vê o que o Jira
+         *     deixa ela ver. As issues devolvidas ficam na cópia local
+         *     (`jira_issues`) para os lançamentos apontarem para elas.
+         *
+         */
+        get: operations["pickJiraIssues"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -732,6 +1067,118 @@ export interface components {
             accountId: string;
             displayName: string;
         };
+        OutlookConnection: {
+            status: components["schemas"]["OutlookConnectionStatus"];
+            /**
+             * @description Endereço que o navegador abre para conectar (ou reconectar).
+             * @example /api/v1/integrations/outlook/connect
+             */
+            connectUrl: string;
+            account?: components["schemas"]["OutlookAccount"];
+            /** Format: date-time */
+            connectedAt?: string;
+            /**
+             * Format: date-time
+             * @description Última leitura da agenda (com ou sem erro).
+             */
+            lastSyncedAt?: string;
+            /** @description Motivo de `needs_reauth`, ou o erro da última leitura. */
+            lastError?: string;
+            /** @description A assinatura de webhook do Graph está valendo: reuniões novas
+             *     chegam em segundos. Sem ela, chegam pela leitura periódica.
+             *      */
+            notifications: boolean;
+        };
+        /**
+         * @description `not_configured`: o sistema não tem registro de app da Microsoft.
+         *     `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+         *     `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+         *
+         * @enum {string}
+         */
+        OutlookConnectionStatus: "not_configured" | "not_connected" | "connected" | "needs_reauth";
+        OutlookAccount: {
+            displayName: string;
+            email: string;
+        };
+        CalendarSuggestion: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "outlook";
+            /** @description Assunto da reunião (pode vir vazio). */
+            subject: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            location: string;
+            organizer: string;
+            /** @description Link da reunião no Outlook na web. */
+            webLink?: string;
+            /** @enum {string} */
+            status: "open" | "accepted" | "dismissed";
+            /**
+             * Format: uuid
+             * @description Lançamento criado a partir da sugestão (status `accepted`).
+             */
+            timeEntryId?: string;
+        };
+        CalendarSuggestionList: {
+            items: components["schemas"]["CalendarSuggestion"][];
+        };
+        CalendarSuggestionAccept: {
+            /** Format: uuid */
+            timeEntryId: string;
+        };
+        JiraIssuePicker: {
+            /** @description O `q` recebido, sem espaços nas pontas. Ausente sem `q`. */
+            query?: string;
+            /**
+             * @description Como `q` foi lido: `link` (link de uma issue), `key` (chave) ou
+             *     `text` (busca no título). Ausente sem `q`.
+             *
+             * @enum {string}
+             */
+            match?: "link" | "key" | "text";
+            /** @description Sem `q`, issues recentes da pessoa, da mais recente para a mais antiga. Com `q`, vazia. */
+            recent: components["schemas"]["JiraIssue"][];
+            /** @description Sem `q`, issues não concluídas atribuídas à pessoa, das mais
+             *     atualizadas para as menos, sem repetir as de `recent`. Com `q`, vazia.
+             *      */
+            assigned: components["schemas"]["JiraIssue"][];
+            /** @description Com `q`, o que a busca achou (a issue da chave ou do link vem primeiro). Sem `q`, vazia. */
+            results: components["schemas"]["JiraIssue"][];
+        };
+        JiraIssue: {
+            /**
+             * @description Id numérico da issue no Jira.
+             * @example 10042
+             */
+            id: string;
+            /** @example PROJ-123 */
+            key: string;
+            summary: string;
+            projectKey: string;
+            projectName: string;
+            /** @example Tarefa */
+            issueType: string;
+            statusCategory: components["schemas"]["JiraStatusCategory"];
+            /** @description Nome do status no Jira (por exemplo, Em andamento). */
+            status?: string;
+            /** @description Chave da issue pai (épico ou issue de uma subtarefa). */
+            parentKey?: string;
+            /**
+             * @description Link da issue no Jira.
+             * @example https://empresa.atlassian.net/browse/PROJ-123
+             */
+            url: string;
+        };
+        /**
+         * @description `new` (a fazer), `indeterminate` (em andamento) ou `done` (concluída).
+         * @enum {string}
+         */
+        JiraStatusCategory: "new" | "indeterminate" | "done";
         OrganizationRef: {
             /** Format: uuid */
             id: string;
@@ -771,6 +1218,67 @@ export interface components {
             message: string;
             /** @description Posição (a partir de 0) do item que falhou, quando o erro é de um item. */
             index?: number;
+        };
+        /** @enum {string} */
+        ReportDimension: "user" | "project" | "epic" | "issue";
+        /**
+         * @description `self`: só a própria pessoa. `teams`: ela e os membros das equipes em
+         *     que é gestora. `organization`: todo mundo (admin).
+         *
+         * @enum {string}
+         */
+        ReportScope: "self" | "teams" | "organization";
+        HoursReport: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            groupBy: components["schemas"]["ReportDimension"][];
+            scope: components["schemas"]["ReportScope"];
+            totalMinutes: number;
+            /** @description Lançamentos somados */
+            entryCount: number;
+            rows: components["schemas"]["HoursReportRow"][];
+        };
+        /** @description Uma combinação dos agrupamentos pedidos. Só vêm os campos dos
+         *     agrupamentos em `groupBy` (`epic` sempre vem, `null` quando não se
+         *     aplica); lançamentos em atividade interna trazem `activity` no lugar
+         *     de `project`, `epic` e `issue`.
+         *      */
+        HoursReportRow: {
+            user?: components["schemas"]["ReportUser"];
+            project?: components["schemas"]["ReportProject"];
+            epic?: components["schemas"]["ReportEpic"];
+            issue?: components["schemas"]["ReportIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            minutes: number;
+            entryCount: number;
+        };
+        ReportUser: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+        };
+        ReportProject: {
+            /** @example PROJ */
+            key: string;
+            name: string;
+        };
+        /** @description Épico da issue: ela mesma, se for um épico; senão o pai, ou o avô
+         *     quando a issue é uma subtarefa (pela cópia local do Jira). `null`
+         *     quando a issue não tem épico ou a linha não é agrupada por épico.
+         *     `summary` fica vazio se o épico ainda não está na cópia local.
+         *      */
+        ReportEpic: {
+            /** @example PROJ-10 */
+            key: string;
+            summary: string;
+        } | null;
+        ReportIssue: {
+            /** @example PROJ-123 */
+            key: string;
+            summary: string;
         };
         /** @description Um bloco de tempo. Tem `jiraIssue` ou `activity`, nunca os dois. */
         TimeEntry: {
@@ -840,6 +1348,54 @@ export interface components {
             startedAt?: string;
             /** Format: date-time */
             endedAt?: string;
+            description?: string;
+        };
+        /** @enum {string} */
+        TimerStatus: "idle" | "running" | "paused";
+        TimerState: {
+            status: components["schemas"]["TimerStatus"];
+            jiraIssue?: components["schemas"]["TimeEntryIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            description: string;
+            entry?: components["schemas"]["TimeEntry"];
+            /**
+             * Format: date-time
+             * @description Primeiro play nesta issue desde o último parar ou troca de issue.
+             */
+            sessionStartedAt?: string;
+            /**
+             * Format: int64
+             * @description Segundos dos trechos já fechados desta sessão, sem o trecho que está
+             *     rodando. Tempo corrido na barra = accumulatedSec + (agora - entry.startedAt).
+             *
+             */
+            accumulatedSec: number;
+            /**
+             * Format: date-time
+             * @description Hora do servidor na resposta, para corrigir o relógio do navegador.
+             */
+            serverTime: string;
+            /**
+             * Format: date-time
+             * @description O trecho atual passou do limite de timer esquecido e a pessoa foi avisada.
+             */
+            forgottenAt?: string;
+            /**
+             * Format: date-time
+             * @description O sistema fechou o trecho no fim do dia; vale revisar o bloco no calendário.
+             */
+            autoPausedAt?: string;
+            /** @description Só em respostas de play, pause e parar. O trecho fechado tinha menos de 1 minuto e foi descartado. */
+            discardedShortSegment?: boolean;
+        };
+        /** @description Informe `jiraIssueKey` ou `activityId`, ou nenhum (`{}`) para retomar
+         *     o timer pausado.
+         *      */
+        TimerStart: {
+            /** @example PROJ-123 */
+            jiraIssueKey?: string;
+            /** Format: uuid */
+            activityId?: string;
             description?: string;
         };
     };
@@ -975,6 +1531,7 @@ export interface components {
     parameters: {
         ActivityId: string;
         UserId: string;
+        SuggestionId: string;
         TeamId: string;
         /** @description Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
          *     o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
@@ -985,6 +1542,25 @@ export interface components {
         IfMatch: string;
         /** @description Segunda-feira da semana (AAAA-MM-DD) */
         WeekStart: string;
+        /**
+         * @description Início do intervalo (incluído)
+         * @example 2026-11-01T03:00:00Z
+         */
+        ReportFrom: string;
+        /**
+         * @description Fim do intervalo (excluído)
+         * @example 2026-12-01T03:00:00Z
+         */
+        ReportTo: string;
+        /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+         *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+         *     agrupa por projeto.
+         *      */
+        ReportGroupBy: components["schemas"]["ReportDimension"][];
+        /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+        ReportUserId: string[];
+        /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+        ReportProjectKey: string;
     };
     requestBodies: never;
     headers: {
@@ -1257,6 +1833,219 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    getTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    startTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimerStart"];
+            };
+        };
+        responses: {
+            /** @description Estado do timer depois do play */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            /** @description `overlap`: a pessoa já tem um lançamento agora ou mais tarde, e o
+             *     timer rodando ocuparia esse horário. `nothing_to_resume`: play sem
+             *     issue e sem timer pausado. `locked`: a semana de hoje foi enviada
+             *     para aprovação. `period_closed`: o admin fechou o período de hoje.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    pauseTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer depois do pause */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    stopTimer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado do timer depois de parar (`idle`) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimerState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getTimerEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Fluxo de eventos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getHoursReport: {
+        parameters: {
+            query: {
+                /**
+                 * @description Início do intervalo (incluído)
+                 * @example 2026-11-01T03:00:00Z
+                 */
+                from: components["parameters"]["ReportFrom"];
+                /**
+                 * @description Fim do intervalo (excluído)
+                 * @example 2026-12-01T03:00:00Z
+                 */
+                to: components["parameters"]["ReportTo"];
+                /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+                 *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+                 *     agrupa por projeto.
+                 *      */
+                groupBy?: components["parameters"]["ReportGroupBy"];
+                /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+                userId?: components["parameters"]["ReportUserId"];
+                /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+                projectKey?: components["parameters"]["ReportProjectKey"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totais do intervalo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HoursReport"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportHoursReport: {
+        parameters: {
+            query: {
+                /**
+                 * @description Início do intervalo (incluído)
+                 * @example 2026-11-01T03:00:00Z
+                 */
+                from: components["parameters"]["ReportFrom"];
+                /**
+                 * @description Fim do intervalo (excluído)
+                 * @example 2026-12-01T03:00:00Z
+                 */
+                to: components["parameters"]["ReportTo"];
+                /** @description Agrupamentos, na ordem em que as linhas são ordenadas. Repita o
+                 *     parâmetro para mais de um (`groupBy=user&groupBy=project`). Sem ele,
+                 *     agrupa por projeto.
+                 *      */
+                groupBy?: components["parameters"]["ReportGroupBy"];
+                /** @description Só estas pessoas (repita o parâmetro para várias). Sem ele, todas que a pessoa logada enxerga. */
+                userId?: components["parameters"]["ReportUserId"];
+                /** @description Só lançamentos em issues deste projeto do Jira (atividades internas ficam de fora). */
+                projectKey?: components["parameters"]["ReportProjectKey"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha CSV */
+            200: {
+                headers: {
+                    /** @description Nome sugerido do arquivo (`attachment; filename="horas-2026-12-01-a-2026-12-07.csv"`) */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
     getJiraConnection: {
         parameters: {
             query?: never;
@@ -1318,6 +2107,219 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             /** @description A pessoa não tem o Jira conectado */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description O Jira não respondeu ou respondeu com erro */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getOutlookConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado da conexão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutlookConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    deleteOutlookConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desconectado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    syncOutlookCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Leitura pedida */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutlookConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `outlook_not_configured`, `outlook_not_connected` ou `outlook_needs_reauth` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCalendarSuggestions: {
+        parameters: {
+            query: {
+                /** @example 2026-11-30T03:00:00Z */
+                from: string;
+                /** @example 2026-12-07T03:00:00Z */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sugestões do intervalo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    acceptCalendarSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSuggestionAccept"];
+            };
+        };
+        responses: {
+            /** @description Sugestão aceita */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description `time_entry_unknown`: o lançamento não existe ou não é da pessoa */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dismissCalendarSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sugestão ignorada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    pickJiraIssues: {
+        parameters: {
+            query?: {
+                /** @description Chave, link ou texto. Espaços nas pontas são ignorados. */
+                q?: string;
+                /** @description Máximo de issues por seção. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Issues encontradas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraIssuePicker"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description O Jira não está pronto para a pessoa: `jira_not_configured`,
+             *     `jira_not_connected` ou `jira_needs_reauth`.
+             *      */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `q` é um link de outro site (`jira_other_site`) ou de algo que não é issue (`jira_link_unknown`) */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

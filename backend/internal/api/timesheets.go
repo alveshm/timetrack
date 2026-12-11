@@ -23,7 +23,7 @@ import (
 // A pessoa envia a semana (segunda 00:00 até a segunda seguinte, no fuso
 // dela); um gestor de uma equipe dela ou um admin aprova ou devolve com um
 // comentário. Semana enviada ou aprovada fica travada pelo gatilho
-// time_entries_check_locks (migração 00009), que também aplica o período
+// time_entries_check_locks (migração 00014), que também aplica o período
 // fechado pelo admin. Os handlers aqui só mudam a situação e os status.
 //
 // Quem revisa quem segue a mesma regra dos relatórios (M10): admin vê a

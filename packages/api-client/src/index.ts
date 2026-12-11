@@ -15,11 +15,21 @@ export type Team = components["schemas"]["Team"];
 export type TeamMember = components["schemas"]["TeamMember"];
 export type JiraConnection = components["schemas"]["JiraConnection"];
 export type JiraConnectionStatus = components["schemas"]["JiraConnectionStatus"];
-export type TimeEntry = components["schemas"]["TimeEntry"];
 export type Timesheet = components["schemas"]["Timesheet"];
 export type TimesheetStatus = components["schemas"]["TimesheetStatus"];
 export type TeamTimesheetSummary = components["schemas"]["TeamTimesheetSummary"];
 export type ClosedPeriod = components["schemas"]["ClosedPeriod"];
+export type JiraIssue = components["schemas"]["JiraIssue"];
+export type JiraIssuePicker = components["schemas"]["JiraIssuePicker"];
+export type TimeEntry = components["schemas"]["TimeEntry"];
+export type TimerState = components["schemas"]["TimerState"];
+export type TimerStatus = components["schemas"]["TimerStatus"];
+export type HoursReport = components["schemas"]["HoursReport"];
+export type HoursReportRow = components["schemas"]["HoursReportRow"];
+export type ReportDimension = components["schemas"]["ReportDimension"];
+export type ReportScope = components["schemas"]["ReportScope"];
+export type OutlookConnection = components["schemas"]["OutlookConnection"];
+export type CalendarSuggestion = components["schemas"]["CalendarSuggestion"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";

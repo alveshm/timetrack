@@ -51,7 +51,7 @@ já aprovada** (para corrigir algo depois). Tudo vai para `audit_log`
 
 ## As travas
 
-Quem garante é o banco: o gatilho `time_entries_check_locks` (migração 00009)
+Quem garante é o banco: o gatilho `time_entries_check_locks` (migração 00014)
 recusa criar, alterar ou excluir um bloco que comece numa semana enviada ou
 aprovada (`time_entries_week_locked`) ou até o dia fechado pelo admin
 (`time_entries_period_closed`). Assim a trava vale também para o timer (M09),

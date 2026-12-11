@@ -33,6 +33,24 @@ type AuditLog struct {
 	At             time.Time
 }
 
+type CalendarSuggestion struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Source         string
+	ExternalID     string
+	Subject        string
+	StartsAt       time.Time
+	EndsAt         time.Time
+	Location       string
+	Organizer      string
+	WebLink        string
+	Status         string
+	TimeEntryID    *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type ClosedPeriod struct {
 	OrganizationID uuid.UUID
 	ClosedThrough  pgtype.Date
@@ -113,6 +131,22 @@ type Organization struct {
 	EntraTenantID   *string
 }
 
+type OutlookCalendar struct {
+	UserID                  uuid.UUID
+	ConnectionID            uuid.UUID
+	DeltaLink               *string
+	WindowStart             *time.Time
+	WindowEnd               *time.Time
+	SyncRequestedAt         *time.Time
+	LastSyncedAt            *time.Time
+	LastError               string
+	SubscriptionID          *string
+	SubscriptionClientState *string
+	SubscriptionExpiresAt   *time.Time
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+}
+
 type Session struct {
 	ID         uuid.UUID
 	TokenHash  []byte
@@ -156,6 +190,18 @@ type TimeEntry struct {
 	UpdatedAt       time.Time
 	DeletedAt       *time.Time
 	Version         int32
+}
+
+type Timer struct {
+	UserID              uuid.UUID
+	OrganizationID      uuid.UUID
+	JiraIssueID         *string
+	ActivityID          *uuid.UUID
+	Description         string
+	SessionStartedAt    time.Time
+	ForgottenNotifiedAt *time.Time
+	AutoPausedAt        *time.Time
+	UpdatedAt           time.Time
 }
 
 type Timesheet struct {

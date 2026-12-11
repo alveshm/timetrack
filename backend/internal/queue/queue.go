@@ -20,6 +20,7 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/alveshm/timetrack/backend/internal/logx"
+	"github.com/alveshm/timetrack/backend/internal/outlook"
 )
 
 // Client é o cliente River usado pela API (só enfileira) e pelo worker (executa).
@@ -30,8 +31,16 @@ type Config struct {
 	Logger *slog.Logger
 	// HeartbeatInterval é o intervalo do job periódico que mostra que a fila anda.
 	HeartbeatInterval time.Duration
+	// TimerForgottenAfter é quanto um trecho do timer roda antes do aviso de
+	// timer esquecido (padrão 4 h).
+	TimerForgottenAfter time.Duration
 	// MaxWorkers é quantos jobs rodam ao mesmo tempo na fila padrão.
 	MaxWorkers int
+	// Outlook lê as agendas (M14). Nil ou desligado: nenhuma agenda é lida.
+	Outlook *outlook.Service
+	// OutlookDispatchInterval é o intervalo entre as varreduras de agendas a
+	// ler (padrão DefaultOutlookDispatchInterval).
+	OutlookDispatchInterval time.Duration
 }
 
 // NewWorkerClient cria o cliente que executa os jobs. Chame Start para começar e
@@ -46,9 +55,12 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 	if cfg.HeartbeatInterval <= 0 {
 		cfg.HeartbeatInterval = time.Minute
 	}
+	if cfg.OutlookDispatchInterval <= 0 {
+		cfg.OutlookDispatchInterval = DefaultOutlookDispatchInterval
+	}
 
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, pool, cfg.Logger); err != nil {
+	if err := registerWorkers(workers, pool, cfg.Logger, cfg.TimerForgottenAfter, cfg.Outlook); err != nil {
 		return nil, err
 	}
 
@@ -76,6 +88,16 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 				func() (river.JobArgs, *river.InsertOpts) { return CleanupIdempotencyKeysArgs{}, nil },
 				nil,
 			),
+			river.NewPeriodicJob(
+				river.PeriodicInterval(time.Minute),
+				func() (river.JobArgs, *river.InsertOpts) { return WatchTimersArgs{}, nil },
+				&river.PeriodicJobOpts{RunOnStart: true},
+			),
+			river.NewPeriodicJob(
+				river.PeriodicInterval(cfg.OutlookDispatchInterval),
+				func() (river.JobArgs, *river.InsertOpts) { return DispatchOutlookSyncsArgs{}, nil },
+				&river.PeriodicJobOpts{RunOnStart: true},
+			),
 		},
 		ErrorHandler: &errorHandler{logger: cfg.Logger},
 	})
@@ -92,7 +114,7 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 		logger = slog.Default()
 	}
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, pool, logger); err != nil {
+	if err := registerWorkers(workers, pool, logger, 0, nil); err != nil {
 		return nil, err
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
@@ -107,12 +129,21 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 
 // registerWorkers registra todos os workers da aplicação. Os módulos seguintes
 // adicionam os seus aqui (limpeza de sessões no M04, chaves de idempotência no M06, timer esquecido no M09, worklogs no M13, Outlook no M14).
-func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger) error {
+func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger, timerForgottenAfter time.Duration, outlookSvc *outlook.Service) error {
 	if err := river.AddWorkerSafely(workers, &HeartbeatWorker{Logger: logger}); err != nil {
 		return err
 	}
 	if err := river.AddWorkerSafely(workers, &CleanupSessionsWorker{DB: pool, Logger: logger}); err != nil {
 		return err
 	}
-	return river.AddWorkerSafely(workers, &CleanupIdempotencyKeysWorker{DB: pool, Logger: logger})
+	if err := river.AddWorkerSafely(workers, &CleanupIdempotencyKeysWorker{DB: pool, Logger: logger}); err != nil {
+		return err
+	}
+	if err := river.AddWorkerSafely(workers, &WatchTimersWorker{DB: pool, Logger: logger, ForgottenAfter: timerForgottenAfter}); err != nil {
+		return err
+	}
+	if err := river.AddWorkerSafely(workers, &DispatchOutlookSyncsWorker{DB: pool, Outlook: outlookSvc, Logger: logger}); err != nil {
+		return err
+	}
+	return river.AddWorkerSafely(workers, &SyncOutlookCalendarWorker{Outlook: outlookSvc, Logger: logger})
 }
