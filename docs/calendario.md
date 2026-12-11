@@ -9,18 +9,36 @@ o timer ([timer.md](timer.md)), sem rota nova no backend.
 
 | Ação | Como |
 | --- | --- |
-| Lançar | Arrastar num horário vazio (grade de 15 min) abre o formulário já com dia, início e fim; um clique sugere 1 hora. O seletor de issues abre focado, com as recentes e as atribuídas. O botão **+ Lançamento** e o **+ Adicionar** da lista fazem o mesmo sem arrastar. |
+| Lançar | Arrastar num horário vazio (grade de 15 min) abre o formulário já com dia, início e fim; um clique sugere 1 hora. O seletor de issues abre focado, com as recentes e as atribuídas. O botão **+ Lançamento** (ou N) e o **+ Adicionar** da lista fazem o mesmo sem arrastar. |
 | Mover | Arrastar o bloco, inclusive para outro dia da semana. |
 | Mudar o fim | Arrastar a borda de baixo do bloco. |
-| Editar ou excluir | Clicar no bloco (ou Enter com ele focado): troca issue ou atividade, horários e descrição; excluir pede confirmação. |
+| Editar ou excluir | Clicar no bloco (ou Enter com ele focado): troca issue ou atividade, horários e descrição; excluir pede confirmação e mostra um aviso com **Desfazer** (cria o bloco de novo). |
+| Duplicar | **Duplicar** no formulário abre um bloco novo com a mesma issue ou atividade e descrição, logo depois do original e com a mesma duração. |
+| Copiar a semana anterior | **Copiar semana anterior** lista os blocos fechados da semana anterior levados para o mesmo dia da semana e horário (no fuso do perfil). Os que caem em cima de um bloco que já existe, ou depois do início do timer rodando, ficam de fora; a pessoa desmarca o que não quer. Vai tudo num `POST /time-entries/bulk` (tudo ou nada) e o aviso oferece **Desfazer** (exclui os blocos criados). |
 | Continuar no timer | **▶ Timer nesta issue** no formulário chama `POST /timer/start`. |
-| Navegar | ‹ e › (ou as setas do teclado), **Hoje** (ou T). Clicar no dia da semana abre a visão do dia. |
+| Navegar | ‹ e › (ou as setas do teclado), **Hoje** (ou T); S, D e L trocam para semana, dia e lista. Clicar no dia da semana abre a visão do dia. A tecla ? mostra todos os atalhos. |
 | Lista | Mesma semana em tabela, dia a dia, com total por dia. |
 
 Os totais do dia e da semana ficam sempre visíveis e contam o timer rodando
-até agora. Blocos têm a cor do projeto do Jira; atividades internas ficam
+até agora. Abaixo do total de cada dia útil, uma barrinha mostra quanto da meta
+do dia já foi lançado: verde quando bateu, âmbar num dia que já passou sem
+bater. Blocos têm a cor do projeto do Jira; atividades internas ficam
 cinza. O bloco do timer rodando cresce sozinho e só abre no clique; blocos
 enviados ou aprovados aparecem com cadeado e abrem só para leitura.
+
+## Resumo da semana
+
+Ao lado do calendário (abaixo dele em telas até 1280 px) fica o painel
+`calendar/WeekSummary.tsx`, calculado com os blocos já carregados:
+
+- **Meta da semana**: total, meta, quanto falta e uma barra por dia. A meta é
+  da pessoa e fica no navegador (`localStorage`, `prefs/goals.ts`): 8 h por
+  dia útil, de segunda a sexta, por padrão; "Ajustar" muda as horas e os dias.
+- **Aprovação**: situação da semana (`GET /timesheets/{weekStart}`) e o botão
+  **Enviar semana para aprovação**; o aviso oferece **Desfazer** (`withdraw`).
+- **Por projeto** e **Onde foi o tempo** (as cinco issues ou atividades com
+  mais horas), nas cores dos blocos.
+- **Envio ao Jira**: quantos blocos já estão no Jira, na fila ou parados.
 
 ## Regras do cliente
 
