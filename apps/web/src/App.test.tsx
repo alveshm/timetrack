@@ -174,3 +174,51 @@ it("manda o token anti-CSRF só em requisições que alteram dados", async () =>
     ["POST", "tok"],
   ]);
 });
+
+it("navega pelas páginas do menu lateral", async () => {
+  renderApp({ loggedIn: true });
+  const nav = await screen.findByRole("navigation", { name: "Principal" });
+  expect(screen.getByRole("link", { name: "Calendário" })).toHaveAttribute("aria-current", "page");
+
+  fireEvent.click(screen.getByRole("link", { name: "Relatórios" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Relatórios" })).toBeInTheDocument();
+  expect(window.location.pathname).toBe("/relatorios");
+
+  fireEvent.click(screen.getByRole("link", { name: "Conexões" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Conexões" })).toBeInTheDocument();
+  expect(nav).toContainElement(screen.getByRole("link", { name: "Administração" }));
+});
+
+it("esconde a administração de quem não é admin", async () => {
+  me.role = "member";
+  try {
+    renderApp({ loggedIn: true });
+    await screen.findByRole("navigation", { name: "Principal" });
+    expect(screen.queryByRole("link", { name: "Administração" })).not.toBeInTheDocument();
+  } finally {
+    me.role = "admin";
+  }
+});
+
+it("abre a ajuda dos atalhos com ?", async () => {
+  renderApp({ loggedIn: true });
+  await screen.findByRole("navigation", { name: "Principal" });
+  fireEvent.keyDown(window, { key: "?" });
+  const dialog = await screen.findByRole("dialog", { name: "Atalhos de teclado" });
+  expect(dialog).toHaveTextContent("Novo lançamento");
+  fireEvent.keyDown(window, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+});
+
+it("troca o tema e guarda a escolha", async () => {
+  window.localStorage.removeItem("timetrack:theme");
+  renderApp({ loggedIn: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Tema do sistema" }));
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(window.localStorage.getItem("timetrack:theme")).toBe("light");
+  fireEvent.click(screen.getByRole("button", { name: "Tema claro" }));
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  fireEvent.click(screen.getByRole("button", { name: "Tema escuro" }));
+  expect(document.documentElement.dataset.theme).toBeUndefined();
+  expect(window.localStorage.getItem("timetrack:theme")).toBeNull();
+});

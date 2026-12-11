@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { Activity, ApiClient, JiraIssue, TimeEntry, TimerState } from "@timetrack/api-client";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useActivities } from "../api/activities";
 import { IssuePicker } from "../issues/IssuePicker";
 import { TIMER_QUERY_KEY } from "../timer/timerState";
 import { WorklogSyncBadge } from "../worklogs/WorklogSync";
@@ -43,17 +44,6 @@ function issueOf(entry: TimeEntry): JiraIssue | null {
   };
 }
 
-function useActivities(api: ApiClient) {
-  return useQuery({
-    queryKey: ["activities", "active"],
-    queryFn: async () => {
-      const { data } = await api.GET("/activities");
-      return data?.items.filter((a) => a.active) ?? [];
-    },
-    staleTime: 5 * 60_000,
-  });
-}
-
 /**
  * Formulário de um bloco: escolher a issue (ou uma atividade interna), dia,
  * início, fim e descrição. Serve para criar (depois de desenhar no
@@ -73,6 +63,9 @@ export function EntryDialog({
   initialDescription = "",
   onCreated,
   extraActions,
+  template,
+  onDuplicate,
+  onDeleted,
 }: {
   api: ApiClient;
   timeZone: string;
@@ -92,6 +85,12 @@ export function EntryDialog({
   onCreated?: (entry: TimeEntry) => void;
   /** Botões a mais na barra de ações (por exemplo "Ignorar reunião"). */
   extraActions?: ReactNode;
+  /** Bloco novo a partir de outro (duplicar): mesma issue ou atividade e descrição. */
+  template?: TimeEntry;
+  /** Mostra "Duplicar" num bloco existente. */
+  onDuplicate?: (entry: TimeEntry) => void;
+  /** Chamado com o bloco excluído (para oferecer "Desfazer"). */
+  onDeleted?: (entry: TimeEntry) => void;
 }) {
   const titleId = useId();
   const queryClient = useQueryClient();
@@ -103,11 +102,12 @@ export function EntryDialog({
   const [day, setDay] = useState<DayKey>(() => dayOf(startMs0, timeZone));
   const [start, setStart] = useState(() => formatClock(startMs0, timeZone));
   const [end, setEnd] = useState(() => (endMs0 == null ? "" : formatClock(endMs0, timeZone)));
-  const [kind, setKind] = useState<"issue" | "activity">(entry?.activity ? "activity" : "issue");
-  const [issue, setIssue] = useState<JiraIssue | null>(() => (entry ? issueOf(entry) : null));
-  const [activityId, setActivityId] = useState(entry?.activity?.id ?? "");
+  const source = entry ?? template;
+  const [kind, setKind] = useState<"issue" | "activity">(source?.activity ? "activity" : "issue");
+  const [issue, setIssue] = useState<JiraIssue | null>(() => (source ? issueOf(source) : null));
+  const [activityId, setActivityId] = useState(source?.activity?.id ?? "");
   const [initial] = useState(() => ({ day, start, end }));
-  const [description, setDescription] = useState(entry?.description ?? initialDescription);
+  const [description, setDescription] = useState(source?.description ?? initialDescription);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Uma chave por formulário aberto: salvar de novo depois de uma falha de rede não duplica.
@@ -220,6 +220,7 @@ export function EntryDialog({
     setError(null);
     try {
       await mutations.remove.mutateAsync(entry);
+      onDeleted?.(entry);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -272,7 +273,13 @@ export function EntryDialog({
             )}
 
             {kind === "issue" ? (
-              <IssuePicker api={api} value={issue} onChange={setIssue} connectHref={connectHref} autoFocus={!entry} />
+              <IssuePicker
+                api={api}
+                value={issue}
+                onChange={setIssue}
+                connectHref={connectHref}
+                autoFocus={!entry && !template}
+              />
             ) : (
               <label className="field">
                 Atividade
@@ -343,6 +350,17 @@ export function EntryDialog({
                 disabled={busy}
               >
                 ▶ Timer nesta issue
+              </button>
+            )}
+            {entry && !running && onDuplicate && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => onDuplicate(entry)}
+                disabled={busy}
+                title="Novo bloco com a mesma issue e descrição, logo depois deste"
+              >
+                Duplicar
               </button>
             )}
             {extraActions}
