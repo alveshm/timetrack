@@ -74,11 +74,17 @@ func (c *clock) Advance(d time.Duration) {
 
 func newApp(t *testing.T) *app {
 	t.Helper()
-	return newAppWithJira(t, nil)
+	return newAppWith(t)
 }
 
 // newAppWithJira é newApp com uma integração do Jira (nil: sem Jira).
 func newAppWithJira(t *testing.T, j api.JiraIntegration) *app {
+	t.Helper()
+	return newAppWith(t, func(s *api.Server) { s.WithJira(j) })
+}
+
+// newAppWith é o newApp com partes opcionais a mais (por exemplo WithOutlook).
+func newAppWith(t *testing.T, extra ...api.Option) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	logger := testdb.Logger()
@@ -95,8 +101,8 @@ func newAppWithJira(t *testing.T, j api.JiraIntegration) *app {
 	hubCtx, stopHub := context.WithCancel(context.Background())
 	go a.hub.Run(hubCtx)
 	a.srv = httptest.NewServer(httpserver.New(logger,
-		api.NewServer(pool, db.New(pool), true,
-			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)).WithJira(j),
+		api.NewServer(pool, db.New(pool), true, append([]api.Option{
+			api.WithTimeEntries(pool, nil), api.WithTimer(a.hub), api.WithClock(a.clock.Now)}, extra...)...),
 		auth.New(cfg, pool, logger)))
 	t.Cleanup(func() {
 		stopHub()

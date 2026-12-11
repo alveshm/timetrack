@@ -88,8 +88,8 @@ issue, worklogs) em vez de montar requisições à mão.
 
 `GET /api/v1/jira/issues/picker?q=&limit=` alimenta o componente
 `IssuePicker` (`apps/web/src/issues`), que o formulário de bloco do calendário
-(M11) usa para escolher a issue. Por enquanto ele aparece num cartão da tela
-inicial para testar com o Jira de verdade.
+(M11) usa para escolher a issue: ele abre focado ao desenhar um bloco no
+calendário (ver [calendario.md](calendario.md)).
 
 | `q` | O que volta |
 | --- | --- |

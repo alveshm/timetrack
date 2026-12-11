@@ -40,14 +40,15 @@ func TestRoleFromClaims(t *testing.T) {
 
 func TestIsProtected(t *testing.T) {
 	cases := map[string]bool{
-		"/api/v1/me":           true,
-		"/api/v1/time-entries": true,
-		"/api/v1/health":       false,
-		"/api/v1/version":      false,
-		"/api/v1/openapi.json": false,
-		"/api/v1/auth/login":   false,
-		"/healthz":             false,
-		"/":                    false,
+		"/api/v1/me":               true,
+		"/api/v1/time-entries":     true,
+		"/api/v1/health":           false,
+		"/api/v1/version":          false,
+		"/api/v1/openapi.json":     false,
+		"/api/v1/auth/login":       false,
+		"/api/v1/webhooks/msgraph": false,
+		"/healthz":                 false,
+		"/":                        false,
 	}
 	for path, want := range cases {
 		if got := isProtected(path); got != want {

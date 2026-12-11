@@ -49,6 +49,8 @@ type Server struct {
 	exposeErrors bool
 	// jira é a integração com o Jira (M05). Nil responde not_configured.
 	jira JiraIntegration
+	// outlook é a agenda do Outlook (M14). Nil responde not_configured.
+	outlook OutlookIntegration
 }
 
 var _ StrictServerInterface = (*Server)(nil)

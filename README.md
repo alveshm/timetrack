@@ -27,6 +27,8 @@ Este repositório é um monorepo:
 | `docs/lancamentos.md` | API de lançamentos: regras, `If-Match` e `Idempotency-Key` |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 | `docs/timer.md` | Timer de play e pause: rotas, eventos em tempo real e timer esquecido |
+| `docs/calendario.md` | Calendário de lançamentos: semana, dia e lista, arrastar e fuso do perfil |
+| `docs/outlook.md` | Sugestões do Outlook: conectar a agenda, delta e webhook do Graph |
 
 ## Começando com Docker (recomendado)
 
@@ -181,6 +183,7 @@ Tudo vem de variáveis de ambiente (veja `.env.example`):
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | vazio | Destino de traces e métricas; vazio não exporta |
 | `API_URL` | `http://localhost:8080` | Destino do proxy do Vite |
 | `PUBLIC_URL`, `SIGNUP_*`, `PASSWORD_LOGIN`, `ENTRA_*`, `SESSION_*` | ver [docs/login.md](docs/login.md#variáveis) | Login e sessões (só a API) |
+| `OUTLOOK_*` | ver [docs/outlook.md](docs/outlook.md#configuração) | Sugestões do Outlook (API e worker) |
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 
 Fora de `development` os logs saem em JSON, o health check não mostra detalhes
