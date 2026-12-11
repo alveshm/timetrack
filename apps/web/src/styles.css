@@ -565,6 +565,8 @@ tr.inactive td:not(.actions) {
 
 .decision textarea {
   font: inherit;
+}
+
 .issue-summary {
   overflow: hidden;
   text-overflow: ellipsis;
