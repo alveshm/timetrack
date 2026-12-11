@@ -37,8 +37,10 @@ type Client struct {
 	userID  uuid.UUID
 	siteID  string
 	siteURL string
-	token   string
-	limiter *rate.Limiter
+	// accountID é a conta Atlassian da pessoa (para atribuir issues a ela).
+	accountID string
+	token     string
+	limiter   *rate.Limiter
 }
 
 // Client devolve um cliente do Jira para a pessoa, com token válido.
@@ -52,12 +54,13 @@ func (s *Service) Client(ctx context.Context, userID uuid.UUID) (*Client, error)
 		return nil, err
 	}
 	return &Client{
-		svc:     s,
-		userID:  userID,
-		siteID:  c.SiteID,
-		siteURL: c.SiteUrl,
-		token:   tok,
-		limiter: s.limiter(userID),
+		svc:       s,
+		userID:    userID,
+		siteID:    c.SiteID,
+		siteURL:   c.SiteUrl,
+		accountID: c.ExternalAccountID,
+		token:     tok,
+		limiter:   s.limiter(userID),
 	}, nil
 }
 

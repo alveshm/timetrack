@@ -123,6 +123,45 @@ calendário (ver [calendario.md](calendario.md)).
 - No navegador a busca espera 250 ms depois da última tecla, e as respostas
   ficam 30 s em cache por texto.
 
+## Criar issue pelo sistema (M12)
+
+Quando a busca do seletor não acha a issue, a última opção da lista é
+**+ Criar issue “texto digitado”** (também numa busca que achou algo; só não
+aparece para link colado). Ela abre um formulário curto (`CreateIssueForm`):
+projeto, tipo, resumo (já com o texto buscado), descrição opcional, "Atribuir a
+mim" e "Iniciar o timer nela", os dois marcados. A issue criada já fica
+escolhida no seletor.
+
+- `GET /api/v1/jira/projects?q=` lista os projetos onde a pessoa pode criar
+  issues (`/rest/api/3/project/search?action=create&expand=issueTypes`, até 50
+  por nome; `q` filtra), sem os tipos de subtarefa. O navegador lembra o último
+  projeto usado (`localStorage`) e escolhe Tarefa (ou Task) como tipo padrão.
+- `POST /api/v1/jira/issues` com `projectKey`, `issueTypeId`, `summary` (uma
+  linha, até 255), `description` (texto; cada linha vira um parágrafo em ADF),
+  `assignToMe` (padrão true) e `startTimer` (padrão false; a tela manda true).
+  Responde 201 com a issue, `assigned` e, com `startTimer`, o estado do timer.
+- Antes de criar, lê os campos da tela de criação
+  (`/rest/api/3/issue/createmeta/{projeto}/issuetypes/{tipo}`). Campo
+  obrigatório sem valor padrão que o formulário não tem (campo customizado)
+  bloqueia: nada é criado e o 422 `jira_required_fields` traz os nomes e
+  `createUrl`, que abre a criação no próprio Jira com projeto, tipo e resumo
+  preenchidos. Descrição e responsável só vão no corpo se estiverem na tela.
+- Tudo vai com o token da pessoa (o escopo `write:jira-work` já cobre): ela
+  fica como relatora e o Jira aplica as permissões dela. Com o responsável fora
+  da tela, a atribuição sai numa segunda chamada
+  (`PUT /issue/{chave}/assignee`); se o Jira recusar, a issue fica criada sem
+  dono e `assigned` volta false (a tela avisa).
+- A issue criada vai para a cópia local `jira_issues`. O play roda depois da
+  criação, numa transação própria: se falhar (por exemplo, `overlap` com um
+  bloco que vai até mais tarde), a issue continua criada e a resposta traz
+  `timerError`.
+- Erros: 400 `invalid_request`, 409 `jira_not_configured`/`jira_not_connected`/
+  `jira_needs_reauth`, 422 `jira_project_unknown`, `jira_required_fields` ou
+  `jira_rejected` (com `jiraMessages`, as mensagens do Jira), 502
+  `jira_unavailable`.
+- Sem migração. Ainda não há valores padrão por projeto definidos pelo admin
+  (o plano sugere isso para projetos com campos customizados obrigatórios).
+
 ## Criar o app na Atlassian
 
 Precisa de uma conta Atlassian com acesso ao site Jira da empresa. Nenhum
@@ -186,4 +225,9 @@ revogado (`needs_reauth`), 429 com nova tentativa, limite de taxa, escolha do
 site e integração desligada. `fakejira_test.go` acrescenta issues com
 permissão por conta, histórico, atribuídas e busca por título; `picker_test.go`
 cobre sugestões, chave, link, texto, JQL com texto malicioso, isolamento entre
-pessoas e erros do Jira. Nenhum teste fala com a Atlassian de verdade.
+pessoas e erros do Jira. `fakecreate_test.go` imita projetos, tela de criação
+(paginada), `POST /issue` e atribuição; `create_test.go` cobre lista de
+projetos, criação com descrição e responsável, responsável fora da tela, campo
+customizado obrigatório e recusa do Jira. Em `internal/api`,
+`jira_create_test.go` cria e dá play (e o caso de `overlap`) contra o contrato.
+Nenhum teste fala com a Atlassian de verdade.
