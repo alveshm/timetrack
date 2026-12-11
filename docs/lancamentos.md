@@ -28,6 +28,9 @@ enxerga só os lançamentos da pessoa logada; mutações precisam de `X-CSRF-Tok
 - **Atividade** precisa ser da organização e estar ativa (422
   `activity_unknown` / `activity_inactive`).
 - **Aprovado não muda**: PATCH e DELETE de bloco `approved` dão 409 `locked`.
+  Semana enviada para aprovação também trava (criar, mudar ou excluir dá 409
+  `locked`), e o período fechado pelo admin dá 409 `period_closed`. Ver
+  [aprovacao.md](aprovacao.md).
 - **Timer rodando** (`endedAt` vazio) aceita troca de issue, descrição e
   início, mas o fim só muda pelas rotas de timer (ver [timer.md](timer.md)):
   409 `timer_running`.
