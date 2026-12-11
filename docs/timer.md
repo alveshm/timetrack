@@ -79,11 +79,13 @@ gatilhos de aviso. Os trechos continuam em `time_entries`. As regras ficam em
 
 ## Na web
 
-`apps/web/src/timer/TimerBar.tsx` é a barra fixa no topo: issue atual, tempo
-corrido, pausar, continuar, parar e um campo para dar play numa chave de issue.
-O título da aba mostra o tempo (`▶ 0:12:03 PROJ-1`). O campo de chave é
-provisório: o seletor de issues (M08) vai substituí-lo, e até lá a issue
-precisa estar na cópia local do Jira.
+`apps/web/src/timer/TimerBar.tsx` é a barra fixa no topo de todas as páginas:
+issue atual, tempo corrido, pausar, continuar, parar e "Trocar". Parado, mostra
+o seletor de issues (busca por chave, texto ou link; escolher já dá play), uma
+lista de atividades internas e até quatro atalhos "Recentes" com os últimos
+alvos em que a pessoa lançou horas nos últimos 14 dias (`timer/recent.ts`).
+A tecla P pausa e continua de qualquer página. O título da aba mostra o tempo
+(`▶ 0:12:03 PROJ-1 · Calendário · Timetrack`).
 
 ## Testes
 

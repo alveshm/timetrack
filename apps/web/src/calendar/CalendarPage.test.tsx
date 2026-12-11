@@ -184,7 +184,8 @@ it("mostra a semana no fuso do perfil com os totais por dia e da semana", async 
   expect(screen.getByRole("heading", { name: "30/11 a 06/12" })).toBeVisible();
   expect(within(screen.getByTestId("head-2026-12-01")).getByLabelText("Total do dia: 2h30")).toBeVisible();
   expect(within(screen.getByTestId("head-2026-11-30")).getByLabelText("Total do dia: 1h")).toBeVisible();
-  expect(screen.getByText("3h30")).toBeVisible(); // semana
+  expect(screen.getByTestId("toolbar-total")).toHaveTextContent("3h30"); // semana
+  expect(screen.getByTestId("week-total")).toHaveTextContent("3h30"); // painel da meta
 
   const get = entryCalls(calls, "GET")[0]!;
   expect(get.search.get("from")).toBe("2026-11-30T03:00:00.000Z");
@@ -411,7 +412,7 @@ it("lista a semana em tabela e adiciona num dia", async () => {
 it("cria pelo botão digitando horários que passam da meia-noite", async () => {
   const { calls } = renderPage([]);
   await waitFor(() => expect(entryCalls(calls, "GET")).toHaveLength(1));
-  fireEvent.click(screen.getByRole("button", { name: "+ Lançamento" }));
+  fireEvent.click(screen.getByRole("button", { name: "Lançamento" }));
   const dialog = await screen.findByRole("dialog", { name: "Novo lançamento" });
   expect(within(dialog).getByLabelText("Dia")).toHaveValue("2026-12-01");
   expect(within(dialog).getByLabelText("Início")).toHaveValue("12:00");

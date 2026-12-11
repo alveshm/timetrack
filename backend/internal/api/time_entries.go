@@ -228,6 +228,7 @@ func (s *Server) CreateTimeEntry(ctx context.Context, req CreateTimeEntryRequest
 		if err != nil {
 			return err
 		}
+		s.prefetchIssues(ctx, p, n.JiraIssueKey)
 		return s.entries.idempotent(ctx, p, req.Params.IdempotencyKey, "POST /time-entries", n, &out,
 			func(q *db.Queries) (any, error) { return s.entries.create(ctx, q, p, n) })
 	}()
@@ -268,13 +269,16 @@ func (s *Server) CreateTimeEntries(ctx context.Context, req CreateTimeEntriesReq
 			return invalid("mande de 1 a %d itens", MaxBulkItems)
 		}
 		norm := make([]NewTimeEntry, len(items))
+		keys := make([]*string, len(items))
 		for i, it := range items {
 			n, err := normalizeNew(it)
 			if err != nil {
 				return atIndex(err, i)
 			}
 			norm[i] = n
+			keys[i] = n.JiraIssueKey
 		}
+		s.prefetchIssues(ctx, p, keys...)
 		return s.entries.idempotent(ctx, p, req.Params.IdempotencyKey, "POST /time-entries/bulk", norm, &out,
 			func(q *db.Queries) (any, error) {
 				list := TimeEntryList{Items: make([]TimeEntry, 0, len(norm))}
@@ -327,6 +331,7 @@ func (s *Server) UpdateTimeEntry(ctx context.Context, req UpdateTimeEntryRequest
 		if err != nil {
 			return err
 		}
+		s.prefetchIssues(ctx, p, patch.JiraIssueKey)
 		return s.entries.idempotent(ctx, p, nil, "", nil, &out, func(q *db.Queries) (any, error) {
 			return s.entries.update(ctx, q, p, req.Id, *req.Params.IfMatch, patch)
 		})
