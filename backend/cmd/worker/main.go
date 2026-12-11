@@ -1,7 +1,7 @@
 // Comando worker roda os jobs em segundo plano do Timetrack, pela fila River.
 //
-// Os jobs ficam em internal/queue: heartbeat, limpezas, timer esquecido (M09)
-// e envio de worklogs ao Jira (M13). A sincronização do Outlook chega no M14.
+// Os jobs ficam em internal/queue: heartbeat, limpezas, timer esquecido (M09),
+// envio de worklogs ao Jira (M13) e leitura das agendas do Outlook (M14).
 package main
 
 import (
@@ -22,6 +22,7 @@ import (
 	"github.com/alveshm/timetrack/backend/internal/config"
 	"github.com/alveshm/timetrack/backend/internal/database"
 	"github.com/alveshm/timetrack/backend/internal/jira"
+	"github.com/alveshm/timetrack/backend/internal/outlook"
 	"github.com/alveshm/timetrack/backend/internal/queue"
 	"github.com/alveshm/timetrack/backend/internal/telemetry"
 )
@@ -42,6 +43,13 @@ func run() error {
 	// JIRA_* e TOKEN_ENCRYPTION_KEY da API. O PUBLIC_URL só serve ao callback
 	// do OAuth, que é da API.
 	jiraCfg, err := config.LoadJira(os.Getenv("PUBLIC_URL"))
+	if err != nil {
+		return err
+	}
+	// O worker lê as agendas com a conta de cada pessoa e assina o webhook do
+	// Graph: precisa das mesmas OUTLOOK_* (ou ENTRA_*), TOKEN_ENCRYPTION_KEY e
+	// PUBLIC_URL da API.
+	outlookCfg, err := config.LoadOutlook(os.Getenv("PUBLIC_URL"))
 	if err != nil {
 		return err
 	}
@@ -88,12 +96,17 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	outlookSvc, err := outlook.NewService(outlookCfg, pool, logger)
+	if err != nil {
+		return err
+	}
 
 	client, err := queue.NewWorkerClient(pool, queue.Config{
 		Logger:              logger,
 		HeartbeatInterval:   cfg.WorkerTick,
 		TimerForgottenAfter: cfg.TimerForgottenAfter,
 		Jira:                jiraSvc,
+		Outlook:             outlookSvc,
 	})
 	if err != nil {
 		return err
@@ -101,7 +114,7 @@ func run() error {
 	if err := client.Start(ctx); err != nil {
 		return fmt.Errorf("iniciar fila: %w", err)
 	}
-	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "jira", jiraCfg.Enabled, "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
+	logger.Info("worker no ar", "heartbeat", cfg.WorkerTick, "jira", jiraCfg.Enabled, "outlook", outlookCfg.Enabled, "outlook_webhook", outlookCfg.WebhookURL != "", "health_addr", cfg.HealthAddr, "version", buildinfo.Version, "commit", buildinfo.Commit)
 
 	<-ctx.Done()
 	logger.Info("encerrando worker")

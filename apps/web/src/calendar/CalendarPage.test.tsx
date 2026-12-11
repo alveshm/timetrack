@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import {
   createApiClient,
+  type CalendarSuggestion,
   type JiraIssue,
   type JiraIssuePicker,
   type Me,
@@ -426,4 +427,120 @@ it("cria pelo botão digitando horários que passam da meia-noite", async () => 
     startedAt: "2026-12-02T01:00:00.000Z",
     endedAt: "2026-12-02T04:30:00.000Z",
   });
+});
+
+// ---------- Sugestões do Outlook (M14) ----------
+
+function suggestion(id: string, subject: string, startsAt: string, endsAt: string): CalendarSuggestion {
+  return {
+    id: `0193a000-0000-7000-8000-0000000002${id}`,
+    source: "outlook",
+    subject,
+    startsAt,
+    endsAt,
+    location: "Teams",
+    organizer: "Carla",
+    webLink: `https://outlook.office365.com/owa/?itemid=${id}`,
+    status: "open",
+  };
+}
+
+function withSuggestions(list: CalendarSuggestion[]) {
+  let items = [...list];
+  return (call: Call): Response | undefined => {
+    if (call.path === "/calendar-suggestions" && call.method === "GET") return json({ items });
+    const m = /^\/calendar-suggestions\/(.+)\/(accept|dismiss)$/.exec(call.path);
+    if (m && call.method === "POST") {
+      const s = items.find((x) => x.id === m[1])!;
+      items = items.filter((x) => x.id !== m[1]);
+      const body = call.body as { timeEntryId?: string } | undefined;
+      return json({
+        ...s,
+        status: m[2] === "accept" ? "accepted" : "dismissed",
+        ...(body?.timeEntryId ? { timeEntryId: body.timeEntryId } : {}),
+      });
+    }
+    return undefined;
+  };
+}
+
+it("mostra as reuniões do Outlook como blocos tracejados, menos as já lançadas", async () => {
+  const { calls } = renderPage(
+    [entry("01", "2026-12-01T12:00:00Z", "2026-12-01T13:00:00Z")],
+    withSuggestions([
+      suggestion("01", "Daily", "2026-12-02T12:00:00Z", "2026-12-02T12:15:00Z"),
+      // Coberta pelo bloco das 09:00: a pessoa já lançou.
+      suggestion("02", "Já lançada", "2026-12-01T12:00:00Z", "2026-12-01T12:45:00Z"),
+      suggestion("03", "", "2026-12-03T17:00:00Z", "2026-12-03T18:00:00Z"),
+    ]),
+  );
+
+  const daily = await screen.findByRole("button", { name: "Sugestão do Outlook: Daily, 09:00–09:15" });
+  expect(daily).toHaveClass("suggestion-block");
+  expect(within(screen.getByTestId("column-2026-12-02")).getByText("Daily")).toBeVisible();
+  expect(screen.getByRole("button", { name: /Sugestão do Outlook: Reunião sem assunto, 14:00–15:00/ })).toBeVisible();
+  expect(screen.queryByRole("button", { name: /Já lançada/ })).not.toBeInTheDocument();
+  // Sugestão não conta nos totais.
+  expect(within(screen.getByTestId("head-2026-12-02")).getByLabelText("Total do dia: 0h")).toBeVisible();
+  expect(screen.getByText(/blocos tracejados são reuniões do Outlook/)).toBeVisible();
+
+  const get = calls.find((c) => c.path === "/calendar-suggestions")!;
+  expect(get.search.get("from")).toBe("2026-11-30T03:00:00.000Z");
+  expect(get.search.get("to")).toBe("2026-12-07T03:00:00.000Z");
+});
+
+it("lança uma reunião sugerida com o horário e o assunto dela", async () => {
+  const { calls } = renderPage(
+    [],
+    withSuggestions([suggestion("01", "Daily", "2026-12-02T12:00:00Z", "2026-12-02T12:15:00Z")]),
+  );
+  layoutColumns();
+  const block = await screen.findByRole("button", { name: /Sugestão do Outlook: Daily/ });
+  // Clicar na sugestão não começa um bloco novo na coluna.
+  fireEvent.pointerDown(block, at(2, 9 * 60 + 5));
+  fireEvent.pointerUp(block, at(2, 9 * 60 + 5));
+  fireEvent.click(block);
+
+  const dialog = await screen.findByRole("dialog", { name: "Lançar reunião do Outlook" });
+  expect(dialog).toHaveTextContent("Daily · 09:00–09:15 · Teams · organizada por Carla");
+  expect(within(dialog).getByRole("link", { name: "abrir no Outlook" })).toHaveAttribute(
+    "href",
+    "https://outlook.office365.com/owa/?itemid=01",
+  );
+  expect(within(dialog).getByLabelText("Dia")).toHaveValue("2026-12-02");
+  expect(within(dialog).getByLabelText("Início")).toHaveValue("09:00");
+  expect(within(dialog).getByLabelText("Fim")).toHaveValue("09:15");
+  expect(within(dialog).getByLabelText("Descrição")).toHaveValue("Daily");
+
+  fireEvent.click(await within(dialog).findByRole("option", { name: /PROJ-2/ }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Salvar" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+  expect(entryCalls(calls, "POST")[0]!.body).toEqual({
+    startedAt: "2026-12-02T12:00:00.000Z",
+    endedAt: "2026-12-02T12:15:00.000Z",
+    description: "Daily",
+    jiraIssueKey: "PROJ-2",
+  });
+  await waitFor(() => expect(calls.some((c) => c.path.endsWith("/accept"))).toBe(true));
+  const accept = calls.find((c) => c.path.endsWith("/accept"))!;
+  expect(accept.path).toBe("/calendar-suggestions/0193a000-0000-7000-8000-000000000201/accept");
+  expect(accept.body).toEqual({ timeEntryId: "0193a000-0000-7000-8000-000000000199" });
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Sugestão do Outlook/ })).not.toBeInTheDocument());
+  expect(await screen.findByRole("button", { name: /PROJ-2 Tela de relatórios, 09:00–09:15/ })).toBeVisible();
+});
+
+it("ignora uma reunião sugerida", async () => {
+  const { calls } = renderPage(
+    [],
+    withSuggestions([suggestion("01", "Almoço com o time", "2026-12-02T15:00:00Z", "2026-12-02T16:00:00Z")]),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: /Sugestão do Outlook: Almoço/ }));
+  const dialog = await screen.findByRole("dialog", { name: "Lançar reunião do Outlook" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Ignorar reunião" }));
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Sugestão do Outlook/ })).not.toBeInTheDocument());
+  expect(calls.find((c) => c.path.endsWith("/dismiss"))?.method).toBe("POST");
+  expect(entryCalls(calls, "POST")).toHaveLength(0);
 });

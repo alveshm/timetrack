@@ -27,6 +27,8 @@ export type HoursReport = components["schemas"]["HoursReport"];
 export type HoursReportRow = components["schemas"]["HoursReportRow"];
 export type ReportDimension = components["schemas"]["ReportDimension"];
 export type ReportScope = components["schemas"]["ReportScope"];
+export type OutlookConnection = components["schemas"]["OutlookConnection"];
+export type CalendarSuggestion = components["schemas"]["CalendarSuggestion"];
 
 /** Cabeçalho com o token anti-CSRF da sessão (vem em `GET /me`). */
 export const CSRF_HEADER = "X-CSRF-Token";

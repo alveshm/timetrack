@@ -28,6 +28,10 @@ const (
 	pathLogout        = PathPrefix + "logout"
 )
 
+// WebhookPrefix é onde ficam os webhooks de sistemas externos (o do Microsoft
+// Graph, M14). Respondem sem sessão: cada webhook confere o próprio segredo.
+const WebhookPrefix = "/api/v1/webhooks/"
+
 // CSRFHeader é o cabeçalho com o token anti-CSRF da sessão.
 const CSRFHeader = "X-CSRF-Token"
 
@@ -140,7 +144,7 @@ func isProtected(path string) bool {
 	if !strings.HasPrefix(path, "/api/v1/") || publicPaths[path] {
 		return false
 	}
-	return !strings.HasPrefix(path, PathPrefix)
+	return !strings.HasPrefix(path, PathPrefix) && !strings.HasPrefix(path, WebhookPrefix)
 }
 
 func safeMethod(m string) bool {

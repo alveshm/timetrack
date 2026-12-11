@@ -74,12 +74,15 @@ param jiraClientId string = ''
 @secure()
 param jiraClientSecret string = ''
 
-@description('Chave (base64, 32 bytes) que cifra os tokens das integrações no banco. Obrigatória com jiraClientId.')
+@description('Chave (base64, 32 bytes) que cifra os tokens das integrações no banco. Obrigatória com jiraClientId e com as sugestões do Outlook.')
 @secure()
 param tokenEncryptionKey string = ''
 
 @description('Jira: site fixo (https://empresa.atlassian.net) quando as contas enxergam mais de um. Opcional.')
 param jiraSiteUrl string = ''
+
+@description('Sugestões do Outlook (M14): ligam quando o login Microsoft (entra*) e tokenEncryptionKey estão configurados, reaproveitando o mesmo registro de app. false desliga. Ver docs/outlook.md.')
+param outlookEnabled bool = true
 
 @description('Endereço público do sistema, se houver domínio próprio. Vazio usa o endereço do Container App web.')
 param publicUrl string = ''
@@ -253,7 +256,12 @@ resource jiraClientSecretSecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' =
   }
 }
 
-resource tokenEncryptionKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (jiraEnabled) {
+// Sugestões do Outlook: mesmo registro de app do login Microsoft (com o
+// callback /api/v1/integrations/outlook/callback e a permissão Calendars.Read).
+var outlookOn = outlookEnabled && microsoftLogin && !empty(tokenEncryptionKey)
+var tokensEnabled = jiraEnabled || outlookOn
+
+resource tokenEncryptionKeySecret 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = if (tokensEnabled) {
   parent: vault
   name: 'token-encryption-key'
   properties: {
@@ -322,6 +330,7 @@ var secrets = concat([
     keyVaultUrl: jiraClientSecretSecret!.properties.secretUri
     identity: appIdentity.id
   }
+] : [], tokensEnabled ? [
   {
     name: 'token-encryption-key'
     keyVaultUrl: tokenEncryptionKeySecret!.properties.secretUri
@@ -349,8 +358,12 @@ var backendEnv = [
 var jiraEnv = jiraEnabled ? [
   { name: 'JIRA_CLIENT_ID', value: jiraClientId }
   { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
-  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
   { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
+] : []
+
+// Chave que cifra os tokens do Jira e do Outlook (API e worker).
+var tokenEnv = tokensEnabled ? [
+  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
 ] : []
 
 // Variáveis só da API (worker e migrate não usam). Login: e-mail e senha
@@ -362,7 +375,20 @@ var apiEnv = concat([
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-] : [], jiraEnv)
+] : [], jiraEnv, tokenEnv, microsoftLogin && !outlookOn ? [
+  // Sem isso a API ligaria o Outlook com as ENTRA_* e pediria TOKEN_ENCRYPTION_KEY.
+  { name: 'OUTLOOK_ENABLED', value: 'false' }
+] : [])
+
+// Variáveis só do worker: envia os worklogs do Jira (M13) e lê as agendas do
+// Outlook (M14) com a conta de cada pessoa; o Outlook assina o webhook do
+// Graph em <publicUrl>/api/v1/webhooks/msgraph.
+var workerEnv = concat(jiraEnv, tokenEnv, outlookOn ? [
+  { name: 'PUBLIC_URL', value: effectivePublicUrl }
+  { name: 'ENTRA_TENANT_ID', value: entraTenantId }
+  { name: 'ENTRA_CLIENT_ID', value: entraClientId }
+  { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
+] : [])
 
 var identity = {
   type: 'UserAssigned'
@@ -494,7 +520,7 @@ resource worker 'Microsoft.App/containerApps@2024-03-01' = if (deployApps) {
             cpu: json('0.25')
             memory: '0.5Gi'
           }
-          env: concat(backendEnv, jiraEnv)
+          env: concat(backendEnv, workerEnv)
           probes: [
             {
               type: 'Liveness'

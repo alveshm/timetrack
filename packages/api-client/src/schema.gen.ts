@@ -428,6 +428,132 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/integrations/outlook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estado da conexão da pessoa com a agenda do Outlook
+         * @description Não chama a Microsoft: devolve o que está gravado. Para conectar, o
+         *     navegador abre `connectUrl` (`GET /api/v1/integrations/outlook/connect`),
+         *     que leva à tela de consentimento da Microsoft e volta para o sistema
+         *     com `?outlook=connected` ou `?outlook_error=<código>`. A conta Microsoft
+         *     é conectada à parte do login (que é por e-mail e senha), como o Jira.
+         *
+         */
+        get: operations["getOutlookConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Desconecta a agenda do Outlook
+         * @description Cancela a assinatura de webhook no Graph (se der), apaga os tokens e as
+         *     sugestões ainda não usadas. Não falha se a pessoa não estava conectada.
+         *     Os lançamentos criados a partir de sugestões ficam.
+         *
+         */
+        delete: operations["deleteOutlookConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/outlook/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pede uma leitura da agenda agora
+         * @description Só pede: o worker lê a agenda em segundos e as sugestões aparecem no
+         *     calendário na próxima atualização dele. Sem o botão, a agenda é lida
+         *     quando o Graph avisa de uma mudança (webhook) e a cada poucos minutos.
+         *
+         */
+        post: operations["syncOutlookCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sugestões abertas num intervalo
+         * @description Reuniões do Outlook da pessoa logada que tocam `[from, to)` e ainda não
+         *     viraram lançamento nem foram ignoradas, em ordem de início. O
+         *     calendário mostra cada uma como bloco tracejado. O intervalo vai até
+         *     62 dias.
+         *
+         */
+        get: operations["listCalendarSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions/{suggestionId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marca a sugestão como lançada
+         * @description O calendário cria o lançamento com `POST /time-entries` (com os
+         *     horários e o assunto da reunião, que a pessoa pode ajustar) e depois
+         *     chama esta rota com o id do lançamento. A sugestão sai do calendário.
+         *
+         */
+        post: operations["acceptCalendarSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/calendar-suggestions/{suggestionId}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ignora a sugestão
+         * @description A sugestão sai do calendário e não volta, mesmo se a reunião mudar de horário.
+         */
+        post: operations["dismissCalendarSuggestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/jira/issues/picker": {
         parameters: {
             query?: never;
@@ -736,6 +862,70 @@ export interface components {
         JiraAccount: {
             accountId: string;
             displayName: string;
+        };
+        OutlookConnection: {
+            status: components["schemas"]["OutlookConnectionStatus"];
+            /**
+             * @description Endereço que o navegador abre para conectar (ou reconectar).
+             * @example /api/v1/integrations/outlook/connect
+             */
+            connectUrl: string;
+            account?: components["schemas"]["OutlookAccount"];
+            /** Format: date-time */
+            connectedAt?: string;
+            /**
+             * Format: date-time
+             * @description Última leitura da agenda (com ou sem erro).
+             */
+            lastSyncedAt?: string;
+            /** @description Motivo de `needs_reauth`, ou o erro da última leitura. */
+            lastError?: string;
+            /** @description A assinatura de webhook do Graph está valendo: reuniões novas
+             *     chegam em segundos. Sem ela, chegam pela leitura periódica.
+             *      */
+            notifications: boolean;
+        };
+        /**
+         * @description `not_configured`: o sistema não tem registro de app da Microsoft.
+         *     `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+         *     `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+         *
+         * @enum {string}
+         */
+        OutlookConnectionStatus: "not_configured" | "not_connected" | "connected" | "needs_reauth";
+        OutlookAccount: {
+            displayName: string;
+            email: string;
+        };
+        CalendarSuggestion: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            source: "outlook";
+            /** @description Assunto da reunião (pode vir vazio). */
+            subject: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            location: string;
+            organizer: string;
+            /** @description Link da reunião no Outlook na web. */
+            webLink?: string;
+            /** @enum {string} */
+            status: "open" | "accepted" | "dismissed";
+            /**
+             * Format: uuid
+             * @description Lançamento criado a partir da sugestão (status `accepted`).
+             */
+            timeEntryId?: string;
+        };
+        CalendarSuggestionList: {
+            items: components["schemas"]["CalendarSuggestion"][];
+        };
+        CalendarSuggestionAccept: {
+            /** Format: uuid */
+            timeEntryId: string;
         };
         JiraIssuePicker: {
             /** @description O `q` recebido, sem espaços nas pontas. Ausente sem `q`. */
@@ -1177,6 +1367,7 @@ export interface components {
     parameters: {
         ActivityId: string;
         UserId: string;
+        SuggestionId: string;
         TeamId: string;
         /** @description Chave única por tentativa lógica (por exemplo um UUID gerado ao abrir
          *     o formulário). A mesma chave com o mesmo corpo, em até 24 h, devolve a
@@ -1810,6 +2001,164 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+        };
+    };
+    getOutlookConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Estado da conexão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutlookConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    deleteOutlookConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desconectado */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    syncOutlookCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Leitura pedida */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutlookConnection"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            /** @description `outlook_not_configured`, `outlook_not_connected` ou `outlook_needs_reauth` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCalendarSuggestions: {
+        parameters: {
+            query: {
+                /** @example 2026-11-30T03:00:00Z */
+                from: string;
+                /** @example 2026-12-07T03:00:00Z */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sugestões do intervalo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestionList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    acceptCalendarSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSuggestionAccept"];
+            };
+        };
+        responses: {
+            /** @description Sugestão aceita */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            /** @description `time_entry_unknown`: o lançamento não existe ou não é da pessoa */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    dismissCalendarSuggestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestionId: components["parameters"]["SuggestionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sugestão ignorada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSuggestion"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
         };
     };
     pickJiraIssues: {

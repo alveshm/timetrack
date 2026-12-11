@@ -37,6 +37,14 @@ x-go-service: &go-service
     JIRA_CLIENT_SECRET: ${JIRA_CLIENT_SECRET:-}
     JIRA_SITE_URL: ${JIRA_SITE_URL:-}
     TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+    # Agenda do Outlook (M14, API e worker): usa o registro das ENTRA_* ou o
+    # das OUTLOOK_*, mais a TOKEN_ENCRYPTION_KEY. Em http o Graph não chama o
+    # webhook e as reuniões chegam pela leitura periódica (docs/outlook.md).
+    OUTLOOK_CLIENT_ID: ${OUTLOOK_CLIENT_ID:-}
+    OUTLOOK_CLIENT_SECRET: ${OUTLOOK_CLIENT_SECRET:-}
+    OUTLOOK_TENANT_ID: ${OUTLOOK_TENANT_ID:-}
+    OUTLOOK_WEBHOOK_URL: ${OUTLOOK_WEBHOOK_URL:-}
+    OUTLOOK_SYNC_INTERVAL: ${OUTLOOK_SYNC_INTERVAL:-}
   depends_on:
     postgres:
       condition: service_healthy

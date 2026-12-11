@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Activity, ApiClient, JiraIssue, TimeEntry, TimerState } from "@timetrack/api-client";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { IssuePicker } from "../issues/IssuePicker";
 import { TIMER_QUERY_KEY } from "../timer/timerState";
 import { WorklogSyncBadge } from "../worklogs/WorklogSync";
@@ -68,6 +68,11 @@ export function EntryDialog({
   entries = [],
   connectHref,
   onClose,
+  title: titleOverride,
+  intro,
+  initialDescription = "",
+  onCreated,
+  extraActions,
 }: {
   api: ApiClient;
   timeZone: string;
@@ -78,6 +83,15 @@ export function EntryDialog({
   entries?: TimeEntry[];
   connectHref?: string;
   onClose: () => void;
+  /** Título e texto de abertura no lugar dos padrões (lançar uma reunião do Outlook). */
+  title?: string;
+  intro?: ReactNode;
+  /** Descrição de um bloco novo (o assunto da reunião sugerida). */
+  initialDescription?: string;
+  /** Chamado com o lançamento criado, antes de fechar. */
+  onCreated?: (entry: TimeEntry) => void;
+  /** Botões a mais na barra de ações (por exemplo "Ignorar reunião"). */
+  extraActions?: ReactNode;
 }) {
   const titleId = useId();
   const queryClient = useQueryClient();
@@ -93,7 +107,7 @@ export function EntryDialog({
   const [issue, setIssue] = useState<JiraIssue | null>(() => (entry ? issueOf(entry) : null));
   const [activityId, setActivityId] = useState(entry?.activity?.id ?? "");
   const [initial] = useState(() => ({ day, start, end }));
-  const [description, setDescription] = useState(entry?.description ?? "");
+  const [description, setDescription] = useState(entry?.description ?? initialDescription);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Uma chave por formulário aberto: salvar de novo depois de uma falha de rede não duplica.
@@ -158,7 +172,8 @@ export function EntryDialog({
           description,
           ...(kind === "issue" ? { jiraIssueKey: issue!.key } : { activityId }),
         };
-        await mutations.create.mutateAsync({ body, idempotencyKey });
+        const created = await mutations.create.mutateAsync({ body, idempotencyKey });
+        onCreated?.(created);
       } else {
         const patch: TimeEntryPatch = {};
         const optimistic: Partial<TimeEntry> = {};
@@ -211,12 +226,13 @@ export function EntryDialog({
     }
   }
 
-  const title = entry ? (locked ? "Lançamento" : "Editar lançamento") : "Novo lançamento";
+  const title = titleOverride ?? (entry ? (locked ? "Lançamento" : "Editar lançamento") : "Novo lançamento");
 
   return (
     <div className="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={dialogRef} className="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <h2 id={titleId}>{title}</h2>
+        {intro}
         {locked && (
           <p className="muted" role="status">
             Este lançamento já foi {entry?.status === "approved" ? "aprovado" : "enviado para aprovação"} e não pode
@@ -329,6 +345,7 @@ export function EntryDialog({
                 ▶ Timer nesta issue
               </button>
             )}
+            {extraActions}
             <span className="spacer" />
             <button type="button" className="button" onClick={onClose}>
               {locked ? "Fechar" : "Cancelar"}

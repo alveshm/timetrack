@@ -130,7 +130,7 @@ Atlassian de quem lançou (as permissões do Jira valem como valem para ela). O
 sistema de horas é a fonte da verdade: o Jira recebe cópias.
 
 1. **Caixa de saída no banco.** O gatilho `time_entries_mark_worklog_pending`
-   (migração 00012) marca o bloco como `pending` em `external_links` na mesma
+   (migração 00016) marca o bloco como `pending` em `external_links` na mesma
    transação que grava a mudança, venha ela da API, do timer, de um job ou de
    qualquer rota nova. Só contam issue, início, fim, descrição e exclusão:
    mudar o status (aprovação) não reenvia. Trecho aberto do timer não vai;

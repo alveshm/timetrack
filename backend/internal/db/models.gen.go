@@ -32,6 +32,24 @@ type AuditLog struct {
 	At             time.Time
 }
 
+type CalendarSuggestion struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	Source         string
+	ExternalID     string
+	Subject        string
+	StartsAt       time.Time
+	EndsAt         time.Time
+	Location       string
+	Organizer      string
+	WebLink        string
+	Status         string
+	TimeEntryID    *uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type ExternalLink struct {
 	ID               uuid.UUID
 	OrganizationID   uuid.UUID
@@ -120,6 +138,22 @@ type Organization struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	EntraTenantID   *string
+}
+
+type OutlookCalendar struct {
+	UserID                  uuid.UUID
+	ConnectionID            uuid.UUID
+	DeltaLink               *string
+	WindowStart             *time.Time
+	WindowEnd               *time.Time
+	SyncRequestedAt         *time.Time
+	LastSyncedAt            *time.Time
+	LastError               string
+	SubscriptionID          *string
+	SubscriptionClientState *string
+	SubscriptionExpiresAt   *time.Time
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
 }
 
 type Session struct {

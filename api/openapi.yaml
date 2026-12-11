@@ -30,7 +30,9 @@ tags:
   - name: timer
     description: Timer de play e pause (cada trecho vira um lançamento)
   - name: integrations
-    description: Conexões da pessoa com sistemas externos (Jira)
+    description: Conexões da pessoa com sistemas externos (Jira, agenda do Outlook)
+  - name: suggestions
+    description: Reuniões do Outlook sugeridas como lançamentos
   - name: issues
     description: Issues do Jira para os lançamentos
   - name: activities
@@ -585,6 +587,152 @@ paths:
                 $ref: "#/components/schemas/JiraWorklogSummary"
         "401":
           $ref: "#/components/responses/Unauthenticated"
+  /integrations/outlook:
+    get:
+      operationId: getOutlookConnection
+      tags: [integrations]
+      summary: Estado da conexão da pessoa com a agenda do Outlook
+      description: |
+        Não chama a Microsoft: devolve o que está gravado. Para conectar, o
+        navegador abre `connectUrl` (`GET /api/v1/integrations/outlook/connect`),
+        que leva à tela de consentimento da Microsoft e volta para o sistema
+        com `?outlook=connected` ou `?outlook_error=<código>`. A conta Microsoft
+        é conectada à parte do login (que é por e-mail e senha), como o Jira.
+      responses:
+        "200":
+          description: Estado da conexão
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlookConnection"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+    delete:
+      operationId: deleteOutlookConnection
+      tags: [integrations]
+      summary: Desconecta a agenda do Outlook
+      description: |
+        Cancela a assinatura de webhook no Graph (se der), apaga os tokens e as
+        sugestões ainda não usadas. Não falha se a pessoa não estava conectada.
+        Os lançamentos criados a partir de sugestões ficam.
+      responses:
+        "204":
+          description: Desconectado
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /integrations/outlook/sync:
+    post:
+      operationId: syncOutlookCalendar
+      tags: [integrations]
+      summary: Pede uma leitura da agenda agora
+      description: |
+        Só pede: o worker lê a agenda em segundos e as sugestões aparecem no
+        calendário na próxima atualização dele. Sem o botão, a agenda é lida
+        quando o Graph avisa de uma mudança (webhook) e a cada poucos minutos.
+      responses:
+        "202":
+          description: Leitura pedida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OutlookConnection"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "409":
+          description: "`outlook_not_configured`, `outlook_not_connected` ou `outlook_needs_reauth`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /calendar-suggestions:
+    get:
+      operationId: listCalendarSuggestions
+      tags: [suggestions]
+      summary: Sugestões abertas num intervalo
+      description: |
+        Reuniões do Outlook da pessoa logada que tocam `[from, to)` e ainda não
+        viraram lançamento nem foram ignoradas, em ordem de início. O
+        calendário mostra cada uma como bloco tracejado. O intervalo vai até
+        62 dias.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-30T03:00:00Z"
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date-time
+          example: "2026-12-07T03:00:00Z"
+      responses:
+        "200":
+          description: Sugestões do intervalo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestionList"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /calendar-suggestions/{suggestionId}/accept:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    post:
+      operationId: acceptCalendarSuggestion
+      tags: [suggestions]
+      summary: Marca a sugestão como lançada
+      description: |
+        O calendário cria o lançamento com `POST /time-entries` (com os
+        horários e o assunto da reunião, que a pessoa pode ajustar) e depois
+        chama esta rota com o id do lançamento. A sugestão sai do calendário.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarSuggestionAccept"
+      responses:
+        "200":
+          description: Sugestão aceita
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestion"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: "`time_entry_unknown`: o lançamento não existe ou não é da pessoa"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /calendar-suggestions/{suggestionId}/dismiss:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    post:
+      operationId: dismissCalendarSuggestion
+      tags: [suggestions]
+      summary: Ignora a sugestão
+      description: A sugestão sai do calendário e não volta, mesmo se a reunião mudar de horário.
+      responses:
+        "200":
+          description: Sugestão ignorada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarSuggestion"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /jira/issues/picker:
     get:
       operationId: pickJiraIssues
@@ -938,6 +1086,13 @@ components:
         format: uuid
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SuggestionId:
+      name: suggestionId
       in: path
       required: true
       schema:
@@ -1315,6 +1470,99 @@ components:
           type: string
         displayName:
           type: string
+    OutlookConnection:
+      type: object
+      required: [status, connectUrl, notifications]
+      properties:
+        status:
+          $ref: "#/components/schemas/OutlookConnectionStatus"
+        connectUrl:
+          type: string
+          description: Endereço que o navegador abre para conectar (ou reconectar).
+          example: /api/v1/integrations/outlook/connect
+        account:
+          $ref: "#/components/schemas/OutlookAccount"
+        connectedAt:
+          type: string
+          format: date-time
+        lastSyncedAt:
+          type: string
+          format: date-time
+          description: Última leitura da agenda (com ou sem erro).
+        lastError:
+          type: string
+          description: Motivo de `needs_reauth`, ou o erro da última leitura.
+        notifications:
+          type: boolean
+          description: |
+            A assinatura de webhook do Graph está valendo: reuniões novas
+            chegam em segundos. Sem ela, chegam pela leitura periódica.
+    OutlookConnectionStatus:
+      type: string
+      description: |
+        `not_configured`: o sistema não tem registro de app da Microsoft.
+        `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+        `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+      enum: [not_configured, not_connected, connected, needs_reauth]
+      x-enum-varnames: [OutlookNotConfigured, OutlookNotConnected, OutlookConnected, OutlookNeedsReauth]
+    OutlookAccount:
+      type: object
+      required: [displayName, email]
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+    CalendarSuggestion:
+      type: object
+      required: [id, source, subject, startsAt, endsAt, location, organizer, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum: [outlook]
+          x-enum-varnames: [SuggestionSourceOutlook]
+        subject:
+          type: string
+          description: Assunto da reunião (pode vir vazio).
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        location:
+          type: string
+        organizer:
+          type: string
+        webLink:
+          type: string
+          description: Link da reunião no Outlook na web.
+        status:
+          type: string
+          enum: [open, accepted, dismissed]
+          x-enum-varnames: [SuggestionOpen, SuggestionAccepted, SuggestionDismissed]
+        timeEntryId:
+          type: string
+          format: uuid
+          description: Lançamento criado a partir da sugestão (status `accepted`).
+    CalendarSuggestionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarSuggestion"
+    CalendarSuggestionAccept:
+      type: object
+      required: [timeEntryId]
+      properties:
+        timeEntryId:
+          type: string
+          format: uuid
     JiraIssuePicker:
       type: object
       required: [recent, assigned, results]

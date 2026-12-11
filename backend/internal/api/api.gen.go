@@ -29,6 +29,18 @@ const (
 	CookieAuthScopes = "cookieAuth.Scopes"
 )
 
+// Defines values for CalendarSuggestionSource.
+const (
+	SuggestionSourceOutlook CalendarSuggestionSource = "outlook"
+)
+
+// Defines values for CalendarSuggestionStatus.
+const (
+	SuggestionAccepted  CalendarSuggestionStatus = "accepted"
+	SuggestionDismissed CalendarSuggestionStatus = "dismissed"
+	SuggestionOpen      CalendarSuggestionStatus = "open"
+)
+
 // Defines values for HealthStatus.
 const (
 	Degraded HealthStatus = "degraded"
@@ -62,6 +74,14 @@ const (
 	Failed  JiraWorklogSyncStatus = "failed"
 	Pending JiraWorklogSyncStatus = "pending"
 	Synced  JiraWorklogSyncStatus = "synced"
+)
+
+// Defines values for OutlookConnectionStatus.
+const (
+	OutlookConnected     OutlookConnectionStatus = "connected"
+	OutlookNeedsReauth   OutlookConnectionStatus = "needs_reauth"
+	OutlookNotConfigured OutlookConnectionStatus = "not_configured"
+	OutlookNotConnected  OutlookConnectionStatus = "not_connected"
 )
 
 // Defines values for ReportDimension.
@@ -143,6 +163,42 @@ type BulkError struct {
 	// Index Posição (a partir de 0) do item que falhou, quando o erro é de um item.
 	Index   *int   `json:"index,omitempty"`
 	Message string `json:"message"`
+}
+
+// CalendarSuggestion defines model for CalendarSuggestion.
+type CalendarSuggestion struct {
+	EndsAt    time.Time                `json:"endsAt"`
+	Id        openapi_types.UUID       `json:"id"`
+	Location  string                   `json:"location"`
+	Organizer string                   `json:"organizer"`
+	Source    CalendarSuggestionSource `json:"source"`
+	StartsAt  time.Time                `json:"startsAt"`
+	Status    CalendarSuggestionStatus `json:"status"`
+
+	// Subject Assunto da reunião (pode vir vazio).
+	Subject string `json:"subject"`
+
+	// TimeEntryId Lançamento criado a partir da sugestão (status `accepted`).
+	TimeEntryId *openapi_types.UUID `json:"timeEntryId,omitempty"`
+
+	// WebLink Link da reunião no Outlook na web.
+	WebLink *string `json:"webLink,omitempty"`
+}
+
+// CalendarSuggestionSource defines model for CalendarSuggestion.Source.
+type CalendarSuggestionSource string
+
+// CalendarSuggestionStatus defines model for CalendarSuggestion.Status.
+type CalendarSuggestionStatus string
+
+// CalendarSuggestionAccept defines model for CalendarSuggestionAccept.
+type CalendarSuggestionAccept struct {
+	TimeEntryId openapi_types.UUID `json:"timeEntryId"`
+}
+
+// CalendarSuggestionList defines model for CalendarSuggestionList.
+type CalendarSuggestionList struct {
+	Items []CalendarSuggestion `json:"items"`
 }
 
 // Check defines model for Check.
@@ -395,6 +451,41 @@ type OrganizationRef struct {
 	Name string             `json:"name"`
 }
 
+// OutlookAccount defines model for OutlookAccount.
+type OutlookAccount struct {
+	DisplayName string `json:"displayName"`
+	Email       string `json:"email"`
+}
+
+// OutlookConnection defines model for OutlookConnection.
+type OutlookConnection struct {
+	Account *OutlookAccount `json:"account,omitempty"`
+
+	// ConnectUrl Endereço que o navegador abre para conectar (ou reconectar).
+	ConnectUrl  string     `json:"connectUrl"`
+	ConnectedAt *time.Time `json:"connectedAt,omitempty"`
+
+	// LastError Motivo de `needs_reauth`, ou o erro da última leitura.
+	LastError *string `json:"lastError,omitempty"`
+
+	// LastSyncedAt Última leitura da agenda (com ou sem erro).
+	LastSyncedAt *time.Time `json:"lastSyncedAt,omitempty"`
+
+	// Notifications A assinatura de webhook do Graph está valendo: reuniões novas
+	// chegam em segundos. Sem ela, chegam pela leitura periódica.
+	Notifications bool `json:"notifications"`
+
+	// Status `not_configured`: o sistema não tem registro de app da Microsoft.
+	// `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+	// `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+	Status OutlookConnectionStatus `json:"status"`
+}
+
+// OutlookConnectionStatus `not_configured`: o sistema não tem registro de app da Microsoft.
+// `not_connected`: a pessoa ainda não conectou. `connected`: tudo certo.
+// `needs_reauth`: a Microsoft recusou o acesso e é preciso conectar de novo.
+type OutlookConnectionStatus string
+
 // ReportDimension defines model for ReportDimension.
 type ReportDimension string
 
@@ -617,6 +708,9 @@ type ReportTo = time.Time
 // ReportUserId defines model for ReportUserId.
 type ReportUserId = []openapi_types.UUID
 
+// SuggestionId defines model for SuggestionId.
+type SuggestionId = openapi_types.UUID
+
 // TeamId defines model for TeamId.
 type TeamId = openapi_types.UUID
 
@@ -662,6 +756,12 @@ type Unprocessable = Error
 // ListActivitiesParams defines parameters for ListActivities.
 type ListActivitiesParams struct {
 	IncludeInactive *bool `form:"includeInactive,omitempty" json:"includeInactive,omitempty"`
+}
+
+// ListCalendarSuggestionsParams defines parameters for ListCalendarSuggestions.
+type ListCalendarSuggestionsParams struct {
+	From time.Time `form:"from" json:"from"`
+	To   time.Time `form:"to" json:"to"`
 }
 
 // PickJiraIssuesParams defines parameters for PickJiraIssues.
@@ -753,6 +853,9 @@ type CreateActivityJSONRequestBody = ActivityCreate
 // UpdateActivityJSONRequestBody defines body for UpdateActivity for application/json ContentType.
 type UpdateActivityJSONRequestBody = ActivityUpdate
 
+// AcceptCalendarSuggestionJSONRequestBody defines body for AcceptCalendarSuggestion for application/json ContentType.
+type AcceptCalendarSuggestionJSONRequestBody = CalendarSuggestionAccept
+
 // CreateTeamJSONRequestBody defines body for CreateTeam for application/json ContentType.
 type CreateTeamJSONRequestBody = TeamInput
 
@@ -788,6 +891,15 @@ type ServerInterface interface {
 	// Altera, desativa ou reativa uma atividade (admin)
 	// (PATCH /activities/{activityId})
 	UpdateActivity(w http.ResponseWriter, r *http.Request, activityId ActivityId)
+	// Sugestões abertas num intervalo
+	// (GET /calendar-suggestions)
+	ListCalendarSuggestions(w http.ResponseWriter, r *http.Request, params ListCalendarSuggestionsParams)
+	// Marca a sugestão como lançada
+	// (POST /calendar-suggestions/{suggestionId}/accept)
+	AcceptCalendarSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId)
+	// Ignora a sugestão
+	// (POST /calendar-suggestions/{suggestionId}/dismiss)
+	DismissCalendarSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
@@ -803,6 +915,15 @@ type ServerInterface interface {
 	// Como estão os envios de horas da pessoa ao Jira
 	// (GET /integrations/jira/worklogs)
 	GetJiraWorklogSummary(w http.ResponseWriter, r *http.Request)
+	// Desconecta a agenda do Outlook
+	// (DELETE /integrations/outlook)
+	DeleteOutlookConnection(w http.ResponseWriter, r *http.Request)
+	// Estado da conexão da pessoa com a agenda do Outlook
+	// (GET /integrations/outlook)
+	GetOutlookConnection(w http.ResponseWriter, r *http.Request)
+	// Pede uma leitura da agenda agora
+	// (POST /integrations/outlook/sync)
+	SyncOutlookCalendar(w http.ResponseWriter, r *http.Request)
 	// Issues para o seletor de um bloco
 	// (GET /jira/issues/picker)
 	PickJiraIssues(w http.ResponseWriter, r *http.Request, params PickJiraIssuesParams)
@@ -973,6 +1094,123 @@ func (siw *ServerInterfaceWrapper) UpdateActivity(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListCalendarSuggestions operation middleware
+func (siw *ServerInterfaceWrapper) ListCalendarSuggestions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListCalendarSuggestionsParams
+
+	// ------------- Required query parameter "from" -------------
+
+	if paramValue := r.URL.Query().Get("from"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "from", r.URL.Query(), &params.From)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		return
+	}
+
+	// ------------- Required query parameter "to" -------------
+
+	if paramValue := r.URL.Query().Get("to"); paramValue != "" {
+
+	} else {
+		siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		return
+	}
+
+	err = runtime.BindQueryParameter("form", true, true, "to", r.URL.Query(), &params.To)
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCalendarSuggestions(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AcceptCalendarSuggestion operation middleware
+func (siw *ServerInterfaceWrapper) AcceptCalendarSuggestion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "suggestionId" -------------
+	var suggestionId SuggestionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "suggestionId", r.PathValue("suggestionId"), &suggestionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "suggestionId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcceptCalendarSuggestion(w, r, suggestionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissCalendarSuggestion operation middleware
+func (siw *ServerInterfaceWrapper) DismissCalendarSuggestion(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "suggestionId" -------------
+	var suggestionId SuggestionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "suggestionId", r.PathValue("suggestionId"), &suggestionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "suggestionId", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissCalendarSuggestion(w, r, suggestionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealth operation middleware
 func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
 
@@ -1058,6 +1296,66 @@ func (siw *ServerInterfaceWrapper) GetJiraWorklogSummary(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetJiraWorklogSummary(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteOutlookConnection operation middleware
+func (siw *ServerInterfaceWrapper) DeleteOutlookConnection(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteOutlookConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOutlookConnection operation middleware
+func (siw *ServerInterfaceWrapper) GetOutlookConnection(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOutlookConnection(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SyncOutlookCalendar operation middleware
+func (siw *ServerInterfaceWrapper) SyncOutlookCalendar(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, CookieAuthScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SyncOutlookCalendar(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2075,11 +2373,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/activities", wrapper.ListActivities)
 	m.HandleFunc("POST "+options.BaseURL+"/activities", wrapper.CreateActivity)
 	m.HandleFunc("PATCH "+options.BaseURL+"/activities/{activityId}", wrapper.UpdateActivity)
+	m.HandleFunc("GET "+options.BaseURL+"/calendar-suggestions", wrapper.ListCalendarSuggestions)
+	m.HandleFunc("POST "+options.BaseURL+"/calendar-suggestions/{suggestionId}/accept", wrapper.AcceptCalendarSuggestion)
+	m.HandleFunc("POST "+options.BaseURL+"/calendar-suggestions/{suggestionId}/dismiss", wrapper.DismissCalendarSuggestion)
 	m.HandleFunc("GET "+options.BaseURL+"/health", wrapper.GetHealth)
 	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/jira", wrapper.DeleteJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira", wrapper.GetJiraConnection)
 	m.HandleFunc("POST "+options.BaseURL+"/integrations/jira/verify", wrapper.VerifyJiraConnection)
 	m.HandleFunc("GET "+options.BaseURL+"/integrations/jira/worklogs", wrapper.GetJiraWorklogSummary)
+	m.HandleFunc("DELETE "+options.BaseURL+"/integrations/outlook", wrapper.DeleteOutlookConnection)
+	m.HandleFunc("GET "+options.BaseURL+"/integrations/outlook", wrapper.GetOutlookConnection)
+	m.HandleFunc("POST "+options.BaseURL+"/integrations/outlook/sync", wrapper.SyncOutlookCalendar)
 	m.HandleFunc("GET "+options.BaseURL+"/jira/issues/picker", wrapper.PickJiraIssues)
 	m.HandleFunc("GET "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc("GET "+options.BaseURL+"/reports/hours", wrapper.GetHoursReport)
@@ -2284,6 +2588,121 @@ func (response UpdateActivity409JSONResponse) VisitUpdateActivityResponse(w http
 	return json.NewEncoder(w).Encode(response)
 }
 
+type ListCalendarSuggestionsRequestObject struct {
+	Params ListCalendarSuggestionsParams
+}
+
+type ListCalendarSuggestionsResponseObject interface {
+	VisitListCalendarSuggestionsResponse(w http.ResponseWriter) error
+}
+
+type ListCalendarSuggestions200JSONResponse CalendarSuggestionList
+
+func (response ListCalendarSuggestions200JSONResponse) VisitListCalendarSuggestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListCalendarSuggestions400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListCalendarSuggestions400JSONResponse) VisitListCalendarSuggestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type ListCalendarSuggestions401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListCalendarSuggestions401JSONResponse) VisitListCalendarSuggestionsResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AcceptCalendarSuggestionRequestObject struct {
+	SuggestionId SuggestionId `json:"suggestionId"`
+	Body         *AcceptCalendarSuggestionJSONRequestBody
+}
+
+type AcceptCalendarSuggestionResponseObject interface {
+	VisitAcceptCalendarSuggestionResponse(w http.ResponseWriter) error
+}
+
+type AcceptCalendarSuggestion200JSONResponse CalendarSuggestion
+
+func (response AcceptCalendarSuggestion200JSONResponse) VisitAcceptCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AcceptCalendarSuggestion401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response AcceptCalendarSuggestion401JSONResponse) VisitAcceptCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AcceptCalendarSuggestion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AcceptCalendarSuggestion404JSONResponse) VisitAcceptCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type AcceptCalendarSuggestion422JSONResponse Error
+
+func (response AcceptCalendarSuggestion422JSONResponse) VisitAcceptCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DismissCalendarSuggestionRequestObject struct {
+	SuggestionId SuggestionId `json:"suggestionId"`
+}
+
+type DismissCalendarSuggestionResponseObject interface {
+	VisitDismissCalendarSuggestionResponse(w http.ResponseWriter) error
+}
+
+type DismissCalendarSuggestion200JSONResponse CalendarSuggestion
+
+func (response DismissCalendarSuggestion200JSONResponse) VisitDismissCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DismissCalendarSuggestion401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DismissCalendarSuggestion401JSONResponse) VisitDismissCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DismissCalendarSuggestion404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response DismissCalendarSuggestion404JSONResponse) VisitDismissCalendarSuggestionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
 type GetHealthRequestObject struct {
 }
 
@@ -2422,6 +2841,89 @@ type GetJiraWorklogSummary401JSONResponse struct{ UnauthenticatedJSONResponse }
 func (response GetJiraWorklogSummary401JSONResponse) VisitGetJiraWorklogSummaryResponse(w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type DeleteOutlookConnectionRequestObject struct {
+}
+
+type DeleteOutlookConnectionResponseObject interface {
+	VisitDeleteOutlookConnectionResponse(w http.ResponseWriter) error
+}
+
+type DeleteOutlookConnection204Response struct {
+}
+
+func (response DeleteOutlookConnection204Response) VisitDeleteOutlookConnectionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteOutlookConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response DeleteOutlookConnection401JSONResponse) VisitDeleteOutlookConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetOutlookConnectionRequestObject struct {
+}
+
+type GetOutlookConnectionResponseObject interface {
+	VisitGetOutlookConnectionResponse(w http.ResponseWriter) error
+}
+
+type GetOutlookConnection200JSONResponse OutlookConnection
+
+func (response GetOutlookConnection200JSONResponse) VisitGetOutlookConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type GetOutlookConnection401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetOutlookConnection401JSONResponse) VisitGetOutlookConnectionResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SyncOutlookCalendarRequestObject struct {
+}
+
+type SyncOutlookCalendarResponseObject interface {
+	VisitSyncOutlookCalendarResponse(w http.ResponseWriter) error
+}
+
+type SyncOutlookCalendar202JSONResponse OutlookConnection
+
+func (response SyncOutlookCalendar202JSONResponse) VisitSyncOutlookCalendarResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SyncOutlookCalendar401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response SyncOutlookCalendar401JSONResponse) VisitSyncOutlookCalendarResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+
+	return json.NewEncoder(w).Encode(response)
+}
+
+type SyncOutlookCalendar409JSONResponse Error
+
+func (response SyncOutlookCalendar409JSONResponse) VisitSyncOutlookCalendarResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 
 	return json.NewEncoder(w).Encode(response)
 }
@@ -3598,6 +4100,15 @@ type StrictServerInterface interface {
 	// Altera, desativa ou reativa uma atividade (admin)
 	// (PATCH /activities/{activityId})
 	UpdateActivity(ctx context.Context, request UpdateActivityRequestObject) (UpdateActivityResponseObject, error)
+	// Sugestões abertas num intervalo
+	// (GET /calendar-suggestions)
+	ListCalendarSuggestions(ctx context.Context, request ListCalendarSuggestionsRequestObject) (ListCalendarSuggestionsResponseObject, error)
+	// Marca a sugestão como lançada
+	// (POST /calendar-suggestions/{suggestionId}/accept)
+	AcceptCalendarSuggestion(ctx context.Context, request AcceptCalendarSuggestionRequestObject) (AcceptCalendarSuggestionResponseObject, error)
+	// Ignora a sugestão
+	// (POST /calendar-suggestions/{suggestionId}/dismiss)
+	DismissCalendarSuggestion(ctx context.Context, request DismissCalendarSuggestionRequestObject) (DismissCalendarSuggestionResponseObject, error)
 	// Estado do serviço e das dependências
 	// (GET /health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -3613,6 +4124,15 @@ type StrictServerInterface interface {
 	// Como estão os envios de horas da pessoa ao Jira
 	// (GET /integrations/jira/worklogs)
 	GetJiraWorklogSummary(ctx context.Context, request GetJiraWorklogSummaryRequestObject) (GetJiraWorklogSummaryResponseObject, error)
+	// Desconecta a agenda do Outlook
+	// (DELETE /integrations/outlook)
+	DeleteOutlookConnection(ctx context.Context, request DeleteOutlookConnectionRequestObject) (DeleteOutlookConnectionResponseObject, error)
+	// Estado da conexão da pessoa com a agenda do Outlook
+	// (GET /integrations/outlook)
+	GetOutlookConnection(ctx context.Context, request GetOutlookConnectionRequestObject) (GetOutlookConnectionResponseObject, error)
+	// Pede uma leitura da agenda agora
+	// (POST /integrations/outlook/sync)
+	SyncOutlookCalendar(ctx context.Context, request SyncOutlookCalendarRequestObject) (SyncOutlookCalendarResponseObject, error)
 	// Issues para o seletor de um bloco
 	// (GET /jira/issues/picker)
 	PickJiraIssues(ctx context.Context, request PickJiraIssuesRequestObject) (PickJiraIssuesResponseObject, error)
@@ -3809,6 +4329,91 @@ func (sh *strictHandler) UpdateActivity(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// ListCalendarSuggestions operation middleware
+func (sh *strictHandler) ListCalendarSuggestions(w http.ResponseWriter, r *http.Request, params ListCalendarSuggestionsParams) {
+	var request ListCalendarSuggestionsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCalendarSuggestions(ctx, request.(ListCalendarSuggestionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCalendarSuggestions")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCalendarSuggestionsResponseObject); ok {
+		if err := validResponse.VisitListCalendarSuggestionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcceptCalendarSuggestion operation middleware
+func (sh *strictHandler) AcceptCalendarSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId) {
+	var request AcceptCalendarSuggestionRequestObject
+
+	request.SuggestionId = suggestionId
+
+	var body AcceptCalendarSuggestionJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AcceptCalendarSuggestion(ctx, request.(AcceptCalendarSuggestionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptCalendarSuggestion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcceptCalendarSuggestionResponseObject); ok {
+		if err := validResponse.VisitAcceptCalendarSuggestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissCalendarSuggestion operation middleware
+func (sh *strictHandler) DismissCalendarSuggestion(w http.ResponseWriter, r *http.Request, suggestionId SuggestionId) {
+	var request DismissCalendarSuggestionRequestObject
+
+	request.SuggestionId = suggestionId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DismissCalendarSuggestion(ctx, request.(DismissCalendarSuggestionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissCalendarSuggestion")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissCalendarSuggestionResponseObject); ok {
+		if err := validResponse.VisitDismissCalendarSuggestionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthRequestObject
@@ -3922,6 +4527,78 @@ func (sh *strictHandler) GetJiraWorklogSummary(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetJiraWorklogSummaryResponseObject); ok {
 		if err := validResponse.VisitGetJiraWorklogSummaryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteOutlookConnection operation middleware
+func (sh *strictHandler) DeleteOutlookConnection(w http.ResponseWriter, r *http.Request) {
+	var request DeleteOutlookConnectionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.DeleteOutlookConnection(ctx, request.(DeleteOutlookConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteOutlookConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteOutlookConnectionResponseObject); ok {
+		if err := validResponse.VisitDeleteOutlookConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOutlookConnection operation middleware
+func (sh *strictHandler) GetOutlookConnection(w http.ResponseWriter, r *http.Request) {
+	var request GetOutlookConnectionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetOutlookConnection(ctx, request.(GetOutlookConnectionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOutlookConnection")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOutlookConnectionResponseObject); ok {
+		if err := validResponse.VisitGetOutlookConnectionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SyncOutlookCalendar operation middleware
+func (sh *strictHandler) SyncOutlookCalendar(w http.ResponseWriter, r *http.Request) {
+	var request SyncOutlookCalendarRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.SyncOutlookCalendar(ctx, request.(SyncOutlookCalendarRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SyncOutlookCalendar")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SyncOutlookCalendarResponseObject); ok {
+		if err := validResponse.VisitSyncOutlookCalendarResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -4622,185 +5299,204 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // Base64 encoded, gzipped, json marshaled Swagger object
 var swaggerSpec = []string{
 
-	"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",
-	"AAA=",
+	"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",
+	"AAD//8cdLrKC1AAA",
 }
 
 // GetSwagger returns the content of the embedded swagger specification file
