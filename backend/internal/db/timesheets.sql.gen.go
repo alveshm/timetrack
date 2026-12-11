@@ -276,10 +276,15 @@ SELECT e.id, e.organization_id, e.user_id, e.jira_issue_id, e.activity_id, e.sta
        i.key         AS issue_key,
        i.summary     AS issue_summary,
        i.project_key AS issue_project_key,
-       a.name        AS activity_name
+       a.name        AS activity_name,
+       l.sync_status    AS jira_sync_status,
+       l.error_code     AS jira_sync_error_code,
+       l.last_error     AS jira_sync_error,
+       l.last_synced_at AS jira_synced_at
 FROM time_entries e
 LEFT JOIN jira_issues i ON i.organization_id = e.organization_id AND i.jira_issue_id = e.jira_issue_id
 LEFT JOIN activities a ON a.id = e.activity_id
+LEFT JOIN external_links l ON l.time_entry_id = e.id AND l.provider = 'jira'
 WHERE e.user_id = $1
   AND e.deleted_at IS NULL
   AND e.started_at >= ($3::date::timestamp AT TIME ZONE $2::text)
@@ -294,11 +299,15 @@ type ListWeekEntryViewsParams struct {
 }
 
 type ListWeekEntryViewsRow struct {
-	TimeEntry       TimeEntry
-	IssueKey        *string
-	IssueSummary    *string
-	IssueProjectKey *string
-	ActivityName    *string
+	TimeEntry         TimeEntry
+	IssueKey          *string
+	IssueSummary      *string
+	IssueProjectKey   *string
+	ActivityName      *string
+	JiraSyncStatus    *string
+	JiraSyncErrorCode *string
+	JiraSyncError     *string
+	JiraSyncedAt      *time.Time
 }
 
 // Blocos que começam na semana, com a issue ou a atividade, para a revisão.
@@ -332,6 +341,10 @@ func (q *Queries) ListWeekEntryViews(ctx context.Context, arg ListWeekEntryViews
 			&i.IssueSummary,
 			&i.IssueProjectKey,
 			&i.ActivityName,
+			&i.JiraSyncStatus,
+			&i.JiraSyncErrorCode,
+			&i.JiraSyncError,
+			&i.JiraSyncedAt,
 		); err != nil {
 			return nil, err
 		}

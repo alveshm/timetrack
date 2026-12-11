@@ -61,7 +61,7 @@ var scenarios = []string{
 	"TestTimerPlayPauseSwitchStop", "TestTimerValidation", "TestTimerIsPerPerson",
 	"TestTimerEventsReachEveryTab", "TestForgottenTimer",
 	"TestHoursReportTotals", "TestHoursReportScope", "TestHoursReportCSV", "TestHoursReportValidation",
-	"TestCalendarSuggestions", "TestOutlookConnectionRoutes",
+	"TestCalendarSuggestions", "TestOutlookConnectionRoutes", "TestJiraWorklogStatusAndRetry",
 }
 
 // coverage junta, de todos os testes, as respostas vistas por operação.

@@ -19,6 +19,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
+	"github.com/alveshm/timetrack/backend/internal/jira"
 	"github.com/alveshm/timetrack/backend/internal/logx"
 	"github.com/alveshm/timetrack/backend/internal/outlook"
 )
@@ -36,6 +37,12 @@ type Config struct {
 	TimerForgottenAfter time.Duration
 	// MaxWorkers é quantos jobs rodam ao mesmo tempo na fila padrão.
 	MaxWorkers int
+	// Jira envia os worklogs (M13). Nil ou desligado: nada é enviado e os
+	// lançamentos ficam pendentes.
+	Jira *jira.Service
+	// WorklogDispatchInterval é o intervalo entre as varreduras de envios
+	// pendentes (padrão DefaultWorklogDispatchInterval).
+	WorklogDispatchInterval time.Duration
 	// Outlook lê as agendas (M14). Nil ou desligado: nenhuma agenda é lida.
 	Outlook *outlook.Service
 	// OutlookDispatchInterval é o intervalo entre as varreduras de agendas a
@@ -55,12 +62,15 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 	if cfg.HeartbeatInterval <= 0 {
 		cfg.HeartbeatInterval = time.Minute
 	}
+	if cfg.WorklogDispatchInterval <= 0 {
+		cfg.WorklogDispatchInterval = DefaultWorklogDispatchInterval
+	}
 	if cfg.OutlookDispatchInterval <= 0 {
 		cfg.OutlookDispatchInterval = DefaultOutlookDispatchInterval
 	}
 
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, pool, cfg.Logger, cfg.TimerForgottenAfter, cfg.Outlook); err != nil {
+	if err := registerWorkers(workers, pool, cfg.Logger, cfg.TimerForgottenAfter, cfg.Jira, cfg.Outlook); err != nil {
 		return nil, err
 	}
 
@@ -94,6 +104,11 @@ func NewWorkerClient(pool *pgxpool.Pool, cfg Config) (*Client, error) {
 				&river.PeriodicJobOpts{RunOnStart: true},
 			),
 			river.NewPeriodicJob(
+				river.PeriodicInterval(cfg.WorklogDispatchInterval),
+				func() (river.JobArgs, *river.InsertOpts) { return DispatchWorklogsArgs{}, nil },
+				&river.PeriodicJobOpts{RunOnStart: true},
+			),
+			river.NewPeriodicJob(
 				river.PeriodicInterval(cfg.OutlookDispatchInterval),
 				func() (river.JobArgs, *river.InsertOpts) { return DispatchOutlookSyncsArgs{}, nil },
 				&river.PeriodicJobOpts{RunOnStart: true},
@@ -114,7 +129,7 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 		logger = slog.Default()
 	}
 	workers := river.NewWorkers()
-	if err := registerWorkers(workers, pool, logger, 0, nil); err != nil {
+	if err := registerWorkers(workers, pool, logger, 0, nil, nil); err != nil {
 		return nil, err
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
@@ -129,7 +144,7 @@ func NewInsertClient(pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
 
 // registerWorkers registra todos os workers da aplicação. Os módulos seguintes
 // adicionam os seus aqui (limpeza de sessões no M04, chaves de idempotência no M06, timer esquecido no M09, worklogs no M13, Outlook no M14).
-func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger, timerForgottenAfter time.Duration, outlookSvc *outlook.Service) error {
+func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Logger, timerForgottenAfter time.Duration, jiraSvc *jira.Service, outlookSvc *outlook.Service) error {
 	if err := river.AddWorkerSafely(workers, &HeartbeatWorker{Logger: logger}); err != nil {
 		return err
 	}
@@ -140,6 +155,12 @@ func registerWorkers(workers *river.Workers, pool *pgxpool.Pool, logger *slog.Lo
 		return err
 	}
 	if err := river.AddWorkerSafely(workers, &WatchTimersWorker{DB: pool, Logger: logger, ForgottenAfter: timerForgottenAfter}); err != nil {
+		return err
+	}
+	if err := river.AddWorkerSafely(workers, &DispatchWorklogsWorker{DB: pool, Jira: jiraSvc, Logger: logger}); err != nil {
+		return err
+	}
+	if err := river.AddWorkerSafely(workers, &SyncWorklogWorker{Jira: jiraSvc, Logger: logger}); err != nil {
 		return err
 	}
 	if err := river.AddWorkerSafely(workers, &DispatchOutlookSyncsWorker{DB: pool, Outlook: outlookSvc, Logger: logger}); err != nil {

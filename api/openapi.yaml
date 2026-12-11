@@ -296,6 +296,34 @@ paths:
           $ref: "#/components/responses/Conflict"
         "412":
           $ref: "#/components/responses/PreconditionFailed"
+  /time-entries/{id}/jira-sync:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: retryJiraWorklog
+      tags: [time-entries]
+      summary: Reenvia o bloco ao Jira
+      description: |
+        Põe o bloco de novo na fila de envio de worklogs, mesmo que o Jira já
+        o tenha (refaz um worklog apagado à mão no Jira). Vale também para um
+        bloco apagado cujo worklog não saiu do Jira. O envio acontece em
+        segundos; acompanhe por `jiraSync`.
+      responses:
+        "202":
+          description: Na fila
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraWorklogSync"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /timer:
     get:
       operationId: getTimer
@@ -545,6 +573,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /integrations/jira/worklogs:
+    get:
+      operationId: getJiraWorklogSummary
+      tags: [integrations]
+      summary: Como estão os envios de horas da pessoa ao Jira
+      description: |
+        Quantos blocos estão pendentes, enviados e parados, e quais estão
+        parados (para reenviar com `POST /time-entries/{id}/jira-sync`).
+      responses:
+        "200":
+          description: Resumo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JiraWorklogSummary"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
   /integrations/outlook:
     get:
       operationId: getOutlookConnection
@@ -2331,12 +2376,89 @@ components:
         version:
           type: integer
           description: Sobe a cada alteração; é o valor do ETag.
+        jiraSync:
+          $ref: "#/components/schemas/JiraWorklogSync"
         createdAt:
           type: string
           format: date-time
         updatedAt:
           type: string
           format: date-time
+    JiraWorklogSync:
+      type: object
+      required: [status]
+      description: |
+        Envio do bloco ao Jira como worklog (M13). Só vem em blocos de issue
+        já fechados (e nos que já tiveram worklog). `pending`: o Jira ainda não
+        tem a versão atual (sai em segundos); `synced`: o Jira tem o bloco como
+        está; `failed`: o envio parou e `errorCode` diz o motivo.
+      properties:
+        status:
+          $ref: "#/components/schemas/JiraWorklogSyncStatus"
+        errorCode:
+          $ref: "#/components/schemas/JiraWorklogSyncError"
+        error:
+          type: string
+          description: Mensagem do último erro, para mostrar à pessoa.
+        syncedAt:
+          type: string
+          format: date-time
+          description: Quando o Jira recebeu o bloco pela última vez.
+    JiraWorklogSyncStatus:
+      type: string
+      enum: [pending, synced, failed]
+    JiraWorklogSyncError:
+      type: string
+      description: |
+        `not_configured`: o sistema não tem Jira; `not_connected` e
+        `needs_reauth`: conecte o Jira (o envio volta sozinho depois);
+        `issue_not_found`: a issue sumiu ou a pessoa perdeu o acesso;
+        `forbidden`: o Jira não deixa registrar horas na issue; `rejected`: o
+        Jira recusou o worklog; `too_short`: menos de 1 minuto;
+        `jira_unavailable`: o Jira não respondeu (com `pending`, a fila tenta
+        de novo; com `failed`, as tentativas acabaram). Texto livre (e não
+        enum) para não colidir com os nomes de JiraConnectionStatus no código
+        gerado.
+      example: not_connected
+    JiraWorklogSummary:
+      type: object
+      required: [pending, synced, failed, failedItems]
+      properties:
+        pending:
+          type: integer
+        synced:
+          type: integer
+        failed:
+          type: integer
+        failedItems:
+          type: array
+          description: Os blocos com envio parado, dos mais recentes (até 50).
+          items:
+            $ref: "#/components/schemas/JiraWorklogFailure"
+    JiraWorklogFailure:
+      type: object
+      required: [entryId, startedAt, endedAt, durationMin, deleted, errorCode, error]
+      properties:
+        entryId:
+          type: string
+          format: uuid
+        jiraIssue:
+          $ref: "#/components/schemas/TimeEntryIssue"
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+        durationMin:
+          type: integer
+        deleted:
+          type: boolean
+          description: O bloco foi apagado e o worklog não saiu do Jira.
+        errorCode:
+          $ref: "#/components/schemas/JiraWorklogSyncError"
+        error:
+          type: string
     TimeEntryIssue:
       type: object
       required: [key, summary, projectKey]

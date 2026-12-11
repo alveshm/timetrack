@@ -354,6 +354,14 @@ tr.inactive td:not(.actions) {
 .decision button,
 .card .actions button:not(.button) {
   padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Barra do timer (M09): fica no topo enquanto a página rola. */
 .timer-bar {
   position: sticky;
@@ -565,6 +573,13 @@ tr.inactive td:not(.actions) {
 
 .decision textarea {
   font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--fg);
+}
+
 .issue-summary {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -596,6 +611,50 @@ tr.inactive td:not(.actions) {
 
 .issue-selected .issue-line {
   min-width: 0;
+}
+
+/* Envio de horas ao Jira (M13). */
+.worklog-badge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  font-size: 0.85rem;
+}
+
+.worklog-synced {
+  color: var(--ok);
+}
+
+.worklog-pending {
+  color: var(--muted);
+}
+
+.worklog-failed {
+  color: var(--warn);
+}
+
+.worklog-failures {
+  padding-left: 20px;
+}
+
+.worklog-failures li + li {
+  margin-top: 8px;
+}
+
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .report-filters {
@@ -1136,6 +1195,10 @@ button.week-day-button {
   .entry-times {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+.entry-worklog {
+  margin: 0 0 8px;
 }
 
 /* Criar issue no Jira pelo seletor (M12) */

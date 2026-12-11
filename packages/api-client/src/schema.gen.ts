@@ -151,6 +151,32 @@ export interface paths {
         patch: operations["updateTimeEntry"];
         trace?: never;
     };
+    "/time-entries/{id}/jira-sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reenvia o bloco ao Jira
+         * @description Põe o bloco de novo na fila de envio de worklogs, mesmo que o Jira já
+         *     o tenha (refaz um worklog apagado à mão no Jira). Vale também para um
+         *     bloco apagado cujo worklog não saiu do Jira. O envio acontece em
+         *     segundos; acompanhe por `jiraSync`.
+         *
+         */
+        post: operations["retryJiraWorklog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/timer": {
         parameters: {
             query?: never;
@@ -374,6 +400,28 @@ export interface paths {
          *
          */
         post: operations["verifyJiraConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/integrations/jira/worklogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Como estão os envios de horas da pessoa ao Jira
+         * @description Quantos blocos estão pendentes, enviados e parados, e quais estão
+         *     parados (para reenviar com `POST /time-entries/{id}/jira-sync`).
+         *
+         */
+        get: operations["getJiraWorklogSummary"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1403,10 +1451,64 @@ export interface components {
             status: components["schemas"]["TimeEntryStatus"];
             /** @description Sobe a cada alteração; é o valor do ETag. */
             version: number;
+            jiraSync?: components["schemas"]["JiraWorklogSync"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description Envio do bloco ao Jira como worklog (M13). Só vem em blocos de issue
+         *     já fechados (e nos que já tiveram worklog). `pending`: o Jira ainda não
+         *     tem a versão atual (sai em segundos); `synced`: o Jira tem o bloco como
+         *     está; `failed`: o envio parou e `errorCode` diz o motivo.
+         *      */
+        JiraWorklogSync: {
+            status: components["schemas"]["JiraWorklogSyncStatus"];
+            errorCode?: components["schemas"]["JiraWorklogSyncError"];
+            /** @description Mensagem do último erro, para mostrar à pessoa. */
+            error?: string;
+            /**
+             * Format: date-time
+             * @description Quando o Jira recebeu o bloco pela última vez.
+             */
+            syncedAt?: string;
+        };
+        /** @enum {string} */
+        JiraWorklogSyncStatus: "pending" | "synced" | "failed";
+        /**
+         * @description `not_configured`: o sistema não tem Jira; `not_connected` e
+         *     `needs_reauth`: conecte o Jira (o envio volta sozinho depois);
+         *     `issue_not_found`: a issue sumiu ou a pessoa perdeu o acesso;
+         *     `forbidden`: o Jira não deixa registrar horas na issue; `rejected`: o
+         *     Jira recusou o worklog; `too_short`: menos de 1 minuto;
+         *     `jira_unavailable`: o Jira não respondeu (com `pending`, a fila tenta
+         *     de novo; com `failed`, as tentativas acabaram). Texto livre (e não
+         *     enum) para não colidir com os nomes de JiraConnectionStatus no código
+         *     gerado.
+         *
+         * @example not_connected
+         */
+        JiraWorklogSyncError: string;
+        JiraWorklogSummary: {
+            pending: number;
+            synced: number;
+            failed: number;
+            /** @description Os blocos com envio parado, dos mais recentes (até 50). */
+            failedItems: components["schemas"]["JiraWorklogFailure"][];
+        };
+        JiraWorklogFailure: {
+            /** Format: uuid */
+            entryId: string;
+            jiraIssue?: components["schemas"]["TimeEntryIssue"];
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            endedAt: string;
+            durationMin: number;
+            /** @description O bloco foi apagado e o worklog não saiu do Jira. */
+            deleted: boolean;
+            errorCode: components["schemas"]["JiraWorklogSyncError"];
+            error: string;
         };
         TimeEntryIssue: {
             /** @example PROJ-123 */
@@ -1936,6 +2038,30 @@ export interface operations {
             428: components["responses"]["PreconditionRequired"];
         };
     };
+    retryJiraWorklog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Na fila */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraWorklogSync"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getTimer: {
         parameters: {
             query?: never;
@@ -2226,6 +2352,27 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getJiraWorklogSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JiraWorklogSummary"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
         };
     };
     getOutlookConnection: {

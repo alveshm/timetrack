@@ -352,9 +352,22 @@ var backendEnv = [
   { name: 'OTEL_METRICS_EXPORTER', value: 'none' }
 ]
 
+// Jira, só com a integração ligada: a API conecta as contas e o worker envia
+// os worklogs (M13) com os tokens de cada pessoa, então os dois precisam das
+// mesmas variáveis. O callback é <publicUrl>/api/v1/integrations/jira/callback.
+var jiraEnv = jiraEnabled ? [
+  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
+  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
+  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
+] : []
+
+// Chave que cifra os tokens do Jira e do Outlook (API e worker).
+var tokenEnv = tokensEnabled ? [
+  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
+] : []
+
 // Variáveis só da API (worker e migrate não usam). Login: e-mail e senha
-// sempre; a conta Microsoft só com o registro de app configurado. Jira só com
-// a integração ligada; o callback é <publicUrl>/api/v1/integrations/jira/callback.
+// sempre; a conta Microsoft só com o registro de app configurado.
 var apiEnv = concat([
   { name: 'PUBLIC_URL', value: effectivePublicUrl }
   { name: 'SIGNUP_ALLOWED_DOMAINS', value: signupAllowedDomains }
@@ -362,26 +375,20 @@ var apiEnv = concat([
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-] : [], jiraEnabled ? [
-  { name: 'JIRA_CLIENT_ID', value: jiraClientId }
-  { name: 'JIRA_CLIENT_SECRET', secretRef: 'jira-client-secret' }
-  { name: 'JIRA_SITE_URL', value: jiraSiteUrl }
-] : [], tokensEnabled ? [
-  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
-] : [], microsoftLogin && !outlookOn ? [
+] : [], jiraEnv, tokenEnv, microsoftLogin && !outlookOn ? [
   // Sem isso a API ligaria o Outlook com as ENTRA_* e pediria TOKEN_ENCRYPTION_KEY.
   { name: 'OUTLOOK_ENABLED', value: 'false' }
 ] : [])
 
-// Variáveis só do worker: a leitura das agendas do Outlook usa a conta de cada
-// pessoa e assina o webhook do Graph em <publicUrl>/api/v1/webhooks/msgraph.
-var workerEnv = outlookOn ? [
+// Variáveis só do worker: envia os worklogs do Jira (M13) e lê as agendas do
+// Outlook (M14) com a conta de cada pessoa; o Outlook assina o webhook do
+// Graph em <publicUrl>/api/v1/webhooks/msgraph.
+var workerEnv = concat(jiraEnv, tokenEnv, outlookOn ? [
   { name: 'PUBLIC_URL', value: effectivePublicUrl }
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
   { name: 'ENTRA_CLIENT_ID', value: entraClientId }
   { name: 'ENTRA_CLIENT_SECRET', secretRef: 'entra-client-secret' }
-  { name: 'TOKEN_ENCRYPTION_KEY', secretRef: 'token-encryption-key' }
-] : []
+] : [])
 
 var identity = {
   type: 'UserAssigned'

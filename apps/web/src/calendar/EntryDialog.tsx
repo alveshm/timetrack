@@ -3,6 +3,7 @@ import type { Activity, ApiClient, JiraIssue, TimeEntry, TimerState } from "@tim
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { IssuePicker } from "../issues/IssuePicker";
 import { TIMER_QUERY_KEY } from "../timer/timerState";
+import { WorklogSyncBadge } from "../worklogs/WorklogSync";
 import {
   EntryError,
   type NewTimeEntry,
@@ -236,6 +237,11 @@ export function EntryDialog({
           <p className="muted" role="status">
             Este lançamento já foi {entry?.status === "approved" ? "aprovado" : "enviado para aprovação"} e não pode
             mudar.
+          </p>
+        )}
+        {entry?.jiraSync && (
+          <p className="entry-worklog">
+            <WorklogSyncBadge api={api} entryId={entry.id} sync={entry.jiraSync} />
           </p>
         )}
         <form className="entry-form" onSubmit={onSubmit}>

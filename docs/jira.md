@@ -162,6 +162,65 @@ escolhida no seletor.
 - Sem migração. Ainda não há valores padrão por projeto definidos pelo admin
   (o plano sugere isso para projetos com campos customizados obrigatórios).
 
+## Envio de worklogs (M13)
+
+Cada bloco fechado numa issue vira um worklog na issue, criado com a conta
+Atlassian de quem lançou (as permissões do Jira valem como valem para ela). O
+sistema de horas é a fonte da verdade: o Jira recebe cópias.
+
+1. **Caixa de saída no banco.** O gatilho `time_entries_mark_worklog_pending`
+   (migração 00016) marca o bloco como `pending` em `external_links` na mesma
+   transação que grava a mudança, venha ela da API, do timer, de um job ou de
+   qualquer rota nova. Só contam issue, início, fim, descrição e exclusão:
+   mudar o status (aprovação) não reenvia. Trecho aberto do timer não vai;
+   ele entra quando fecha. Bloco de atividade interna só entra se já teve
+   worklog (trocou de issue para atividade), para o worklog sair do Jira.
+2. **Despachante.** O job periódico `dispatch_worklogs` (a cada 10 s) enfileira
+   um `jira_sync_entry` por bloco pendente. A fila aceita um job por bloco por
+   vez, então mudanças seguidas não criam dois worklogs.
+3. **Envio.** `jira.Service.SyncEntry` cria (`POST /issue/{id}/worklog`),
+   altera (`PUT .../worklog/{id}`), move de issue (apaga e cria) ou apaga
+   (`DELETE`) o worklog, com `started`, `timeSpentSeconds` (os minutos de
+   `duration_min`) e a descrição como comentário. Vai com
+   `notifyUsers=false` e `adjustEstimate=auto`.
+
+Garantias:
+
+- **Sem duplicata.** Antes do `POST` a issue fica gravada em
+  `external_parent_id`; cada worklog leva a propriedade `timetrack` com o id do
+  bloco. Se a resposta do `POST` se perder, a próxima tentativa acha o worklog
+  pela propriedade em vez de criar outro.
+- **Sem versão velha.** O envio termina com `synced` só se o bloco ainda está
+  na versão enviada; se mudou no meio, fica `pending` e sai de novo.
+- **Worklog apagado à mão no Jira** é recriado na próxima mudança do bloco ou
+  ao reenviar.
+
+Falhas (`external_links.error_code`):
+
+| Código | Quando | O que acontece |
+| --- | --- | --- |
+| `jira_unavailable` | 5xx, rede, 429 depois das tentativas do cliente | Continua `pending`; a fila tenta 10 vezes com intervalo crescente (umas 7 h) e então `failed` |
+| `not_connected`, `needs_reauth` | A pessoa não conectou ou precisa conectar de novo | `failed`; volta sozinho para a fila quando ela conecta |
+| `issue_not_found`, `forbidden`, `rejected` | O Jira recusou (404, 403, 400) | `failed` até a pessoa editar o bloco ou reenviar |
+| `too_short` | Menos de 1 minuto | `failed` (o Jira não aceita) |
+| `not_configured` | Sem `JIRA_CLIENT_ID` | O despachante nem enfileira: os blocos ficam `pending` |
+
+API e tela:
+
+- `TimeEntry.jiraSync` traz `status` (`pending`, `synced`, `failed`),
+  `errorCode`, `error` e `syncedAt`. Vazio em blocos sem worklog.
+- `POST /time-entries/{id}/jira-sync` reenvia (202). Serve também para refazer
+  um worklog apagado no Jira ou tirar do Jira o worklog de um bloco apagado.
+- `GET /integrations/jira/worklogs` conta os envios da pessoa e lista os
+  parados (até 50).
+- Na web, `WorklogSummaryCard` (página inicial) mostra o resumo com
+  "Reenviar"; `WorklogSyncBadge` é o selo de cada bloco, para o calendário
+  (M11).
+
+O **worker** precisa das mesmas `JIRA_*` e `TOKEN_ENCRYPTION_KEY` da API (o
+compose e o Bicep já passam). Sem elas no worker os blocos ficam pendentes.
+
+
 ## Criar o app na Atlassian
 
 Precisa de uma conta Atlassian com acesso ao site Jira da empresa. Nenhum
@@ -225,7 +284,12 @@ revogado (`needs_reauth`), 429 com nova tentativa, limite de taxa, escolha do
 site e integração desligada. `fakejira_test.go` acrescenta issues com
 permissão por conta, histórico, atribuídas e busca por título; `picker_test.go`
 cobre sugestões, chave, link, texto, JQL com texto malicioso, isolamento entre
-pessoas e erros do Jira. `fakecreate_test.go` imita projetos, tela de criação
+pessoas e erros do Jira. `fakeworklogs_test.go` acrescenta worklogs (com
+propriedades, autor e falhas sob encomenda) e `worklogs_test.go` cobre criar,
+editar, trocar de issue, apagar, resposta perdida sem duplicata, worklog
+apagado no Jira, falhas permanentes e passageiras, reconexão, bloco alterado
+durante o envio e o worker de verdade (fila River) enviando sozinho.
+`fakecreate_test.go` imita projetos, tela de criação
 (paginada), `POST /issue` e atribuição; `create_test.go` cobre lista de
 projetos, criação com descrição e responsável, responsável fora da tela, campo
 customizado obrigatório e recusa do Jira. Em `internal/api`,
