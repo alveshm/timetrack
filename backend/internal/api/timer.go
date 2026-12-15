@@ -66,6 +66,7 @@ func (s *Server) StartTimer(ctx context.Context, req StartTimerRequestObject) (S
 		if body.Description != nil && utf8.RuneCountInString(*body.Description) > MaxDescriptionLength {
 			return invalid("a descrição vai até %d caracteres", MaxDescriptionLength)
 		}
+		s.prefetchIssues(ctx, p, key)
 		return s.timerTx(ctx, p, &out, func(q *db.Queries) (timer.Result, error) {
 			var target *timer.Target
 			if key != nil || body.ActivityId != nil {

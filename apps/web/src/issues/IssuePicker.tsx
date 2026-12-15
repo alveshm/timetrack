@@ -92,6 +92,10 @@ export type IssuePickerProps = {
   autoFocus?: boolean;
   /** Oferece criar a issue no Jira quando a busca é por texto (padrão: sim). */
   allowCreate?: boolean;
+  /** Esconde o rótulo na tela (continua para leitores de tela). */
+  hideLabel?: boolean;
+  placeholder?: string;
+  className?: string;
 };
 
 /**
@@ -108,7 +112,12 @@ export function IssuePicker({
   connectHref,
   autoFocus,
   allowCreate = true,
+  hideLabel = false,
+  placeholder = "Chave (PROJ-123), texto ou link da issue",
+  className,
 }: IssuePickerProps) {
+  const rootClass = className ? `issue-picker ${className}` : "issue-picker";
+  const labelClass = hideLabel ? "issue-picker-label visually-hidden" : "issue-picker-label";
   const id = useId();
   const listId = `${id}-list`;
   const inputRef = useRef<HTMLInputElement>(null);
@@ -177,8 +186,8 @@ export function IssuePicker({
 
   if (value) {
     return (
-      <div className="issue-picker">
-        <span className="issue-picker-label">{label}</span>
+      <div className={rootClass}>
+        <span className={labelClass}>{label}</span>
         <div className="issue-selected">
           {value.url ? (
             <a href={value.url} target="_blank" rel="noreferrer" className="issue-line">
@@ -213,8 +222,8 @@ export function IssuePicker({
 
   if (creating !== null) {
     return (
-      <div className="issue-picker">
-        <span className="issue-picker-label">{label}</span>
+      <div className={rootClass}>
+        <span className={labelClass}>{label}</span>
         <CreateIssueForm
           api={api}
           initialSummary={creating}
@@ -237,8 +246,8 @@ export function IssuePicker({
   let index = -1;
 
   return (
-    <div className="issue-picker">
-      <label htmlFor={id} className="issue-picker-label">
+    <div className={rootClass}>
+      <label htmlFor={id} className={labelClass}>
         {label}
       </label>
       <input
@@ -252,7 +261,7 @@ export function IssuePicker({
         aria-activedescendant={open && active < total ? `${id}-opt-${active}` : undefined}
         autoComplete="off"
         autoFocus={autoFocus}
-        placeholder="Chave (PROJ-123), texto ou link da issue"
+        placeholder={placeholder}
         value={text}
         onChange={(e) => {
           setText(e.target.value);

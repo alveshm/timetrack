@@ -21,10 +21,15 @@ enxerga só os lançamentos da pessoa logada; mutações precisam de `X-CSRF-Tok
   início dele.
 - **Bloco de até 24 h**, fim depois do início, descrição até 2000 caracteres.
 - **Issue precisa estar na cópia local** (`jira_issues`), senão 422
-  `jira_issue_unknown`. Quem preenche a cópia é o seletor de issues (M08), que
-  pode trocar o `IssueResolver` padrão (`api.CachedIssues`) por um que busca no
-  Jira. O resolver recebe a transação do lançamento: não pegue outra conexão do
-  pool dentro dele.
+  `jira_issue_unknown`. Quem preenche a cópia é o seletor de issues (M08). Uma
+  chave que chega de fora do seletor (digitada à mão, colada num script) é
+  buscada no Jira com a conta da pessoa **antes** da transação
+  (`Server.prefetchIssues`, em `internal/api/issue_prefetch.go`): vale para
+  criar, criar em lote (até 20 chaves novas por pedido), trocar a issue de um
+  bloco e dar play no timer. Se o Jira não está configurado, a pessoa não
+  conectou ou a issue não existe, a resposta continua 422. O `IssueResolver`
+  padrão (`api.CachedIssues`) recebe a transação do lançamento: não pegue outra
+  conexão do pool dentro dele.
 - **Atividade** precisa ser da organização e estar ativa (422
   `activity_unknown` / `activity_inactive`).
 - **Aprovado não muda**: PATCH e DELETE de bloco `approved` dão 409 `locked`.

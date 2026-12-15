@@ -96,6 +96,7 @@ export function WeekGrid({
   onPickDay,
   suggestions = [],
   onOpenSuggestion,
+  goalOf,
 }: {
   days: DayKey[];
   entries: TimeEntry[];
@@ -108,6 +109,8 @@ export function WeekGrid({
   /** Sugestões do Outlook já filtradas (ver visibleSuggestions). */
   suggestions?: CalendarSuggestion[];
   onOpenSuggestion?: (suggestion: CalendarSuggestion) => void;
+  /** Meta de minutos do dia (0 sem meta), para a barrinha de progresso do cabeçalho. */
+  goalOf?: (day: DayKey) => number;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const columns = useRef<(HTMLDivElement | null)[]>([]);
@@ -252,6 +255,9 @@ export function WeekGrid({
         <div className="week-gutter" />
         {days.map((day) => {
           const total = minutesOnDay(entries, day, timeZone, nowMs);
+          const goal = goalOf?.(day) ?? 0;
+          // Dia útil que já passou sem bater a meta fica em destaque.
+          const state = goal === 0 ? "" : total >= goal ? " goal-met" : day < today ? " goal-short" : "";
           const label = (
             <>
               <span className="week-day-name">{formatWeekday(day)}</span>
@@ -259,10 +265,19 @@ export function WeekGrid({
               <span className="week-day-total" aria-label={`Total do dia: ${formatMinutes(total)}`}>
                 {formatMinutes(total)}
               </span>
+              {goal > 0 && (
+                <span className="day-progress" aria-hidden="true">
+                  <span style={{ width: `${Math.min(100, (total / goal) * 100)}%` }} />
+                </span>
+              )}
             </>
           );
           return (
-            <div key={day} className={day === today ? "week-day today" : "week-day"} data-testid={`head-${day}`}>
+            <div
+              key={day}
+              className={`${day === today ? "week-day today" : "week-day"}${state}`}
+              data-testid={`head-${day}`}
+            >
               {onPickDay ? (
                 <button
                   type="button"
