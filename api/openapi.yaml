@@ -43,6 +43,8 @@ tags:
     description: Envio e aprovação semanal das horas
   - name: reports
     description: Totais de horas por pessoa, projeto Jira, épico e issue
+  - name: spreadsheet
+    description: Planilha de horas em Excel, gerada a partir do modelo da pessoa
 security:
   - cookieAuth: []
 paths:
@@ -512,6 +514,149 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /spreadsheet:
+    get:
+      operationId: getSpreadsheet
+      tags: [spreadsheet]
+      summary: Modelo da planilha de horas da pessoa e o que falta para gerar
+      description: |
+        Devolve o modelo guardado, os meses que ele tem, os projetos da lista
+        dele e de onde vêm as horas da pessoa nesses meses (`sources`), com o
+        projeto da planilha escolhido para cada origem. Sem modelo, `template`
+        vem nulo e as listas vazias. Cada pessoa só vê o próprio modelo.
+      responses:
+        "200":
+          description: Situação da planilha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Spreadsheet"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+  /spreadsheet/template:
+    put:
+      operationId: putSpreadsheetTemplate
+      tags: [spreadsheet]
+      summary: Guarda (ou troca) o modelo da pessoa
+      description: |
+        O corpo é o arquivo `.xlsx`, de até 4 MB. O modelo precisa ter ao menos
+        uma aba de mês (`AGOSTO`, `SETEMBRO`...) com as colunas Status, Data,
+        Entrada e Saída da manhã e da tarde, os totais, Projeto e Observação.
+        As ligações com projetos já feitas continuam valendo.
+      parameters:
+        - name: fileName
+          in: query
+          required: true
+          description: Nome do arquivo; a planilha gerada sai com o mesmo nome.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Modelo guardado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Spreadsheet"
+        "400":
+          description: "`invalid_template`: o arquivo não serve de modelo (a mensagem diz o motivo)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+    delete:
+      operationId: deleteSpreadsheetTemplate
+      tags: [spreadsheet]
+      summary: Apaga o modelo da pessoa
+      responses:
+        "204":
+          description: Apagado (ou já não existia)
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+  /spreadsheet/links:
+    put:
+      operationId: putSpreadsheetLink
+      tags: [spreadsheet]
+      summary: Escolhe o projeto da planilha para uma origem das horas
+      description: |
+        Liga um projeto do Jira, uma issue ou uma atividade interna a um projeto
+        da lista do modelo. A ligação de uma issue vale mais que a do projeto
+        dela. `project` vazio desfaz a ligação.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpreadsheetLink"
+      responses:
+        "204":
+          description: Ligação gravada
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/CSRFRejected"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /spreadsheet/file.xlsx:
+    get:
+      operationId: exportSpreadsheet
+      tags: [spreadsheet]
+      summary: Gera a planilha preenchida
+      description: |
+        Devolve o modelo com as horas da pessoa nos meses pedidos. As outras
+        abas saem como estão no modelo, e as fórmulas são as dele. As regras de
+        preenchimento estão em docs/planilha.md. Lançamentos excluídos e o timer
+        rodando não entram.
+      parameters:
+        - name: month
+          in: query
+          required: true
+          description: Meses a preencher (`AAAA-MM`), entre os que o modelo tem.
+          style: form
+          explode: true
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 24
+            items:
+              type: string
+              pattern: "^[0-9]{4}-[0-9]{2}$"
+          example: ["2026-12"]
+      responses:
+        "200":
+          description: Planilha preenchida
+          headers:
+            Content-Disposition:
+              description: Nome do arquivo, igual ao do modelo
+              schema:
+                type: string
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /integrations/jira:
     get:
       operationId: getJiraConnection
@@ -2251,6 +2396,128 @@ components:
       description: |
         `self`: só a própria pessoa. `teams`: ela e os membros das equipes em
         que é gestora. `organization`: todo mundo (admin).
+    Spreadsheet:
+      type: object
+      required: [template, months, projects, sources, links]
+      properties:
+        template:
+          allOf:
+            - $ref: "#/components/schemas/SpreadsheetTemplate"
+          nullable: true
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpreadsheetMonth"
+        projects:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpreadsheetProject"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpreadsheetSource"
+        links:
+          type: array
+          description: Ligações feitas pela pessoa que valem no modelo atual.
+          items:
+            $ref: "#/components/schemas/SpreadsheetLink"
+    SpreadsheetTemplate:
+      type: object
+      required: [fileName, uploadedAt]
+      properties:
+        fileName:
+          type: string
+        uploadedAt:
+          type: string
+          format: date-time
+    SpreadsheetMonth:
+      type: object
+      required: [month, sheet, systemMinutes, templateMinutes]
+      properties:
+        month:
+          type: string
+          description: AAAA-MM
+          example: "2026-12"
+        sheet:
+          type: string
+          description: Nome da aba
+          example: DEZEMBRO
+        systemMinutes:
+          type: integer
+          description: Minutos lançados no sistema que vão para esta aba
+        templateMinutes:
+          type: integer
+          description: Minutos que já estão preenchidos no modelo
+    SpreadsheetProject:
+      type: object
+      required: [name, inPanel]
+      properties:
+        name:
+          type: string
+        inPanel:
+          type: boolean
+          description: |
+            Falso quando o projeto está na lista suspensa, mas o painel do
+            modelo não o soma.
+    SpreadsheetSource:
+      type: object
+      description: Uma issue ou atividade interna com horas nos meses do modelo.
+      required: [minutes]
+      properties:
+        issue:
+          $ref: "#/components/schemas/SpreadsheetSourceIssue"
+        activity:
+          $ref: "#/components/schemas/TimeEntryActivity"
+        minutes:
+          type: array
+          items:
+            $ref: "#/components/schemas/SpreadsheetSourceMinutes"
+        project:
+          type: string
+          description: Projeto da planilha que recebe as horas; ausente se falta escolher
+        via:
+          type: string
+          enum: [issue, project, activity, name]
+          description: |
+            De onde veio a escolha: ligação da issue, do projeto do Jira ou da
+            atividade, ou `name` quando o nome do épico, do projeto do Jira ou
+            da atividade é igual ao de um projeto da planilha.
+    SpreadsheetSourceIssue:
+      type: object
+      required: [key, summary, projectKey, projectName]
+      properties:
+        key:
+          type: string
+        summary:
+          type: string
+        projectKey:
+          type: string
+        projectName:
+          type: string
+    SpreadsheetSourceMinutes:
+      type: object
+      required: [month, minutes]
+      properties:
+        month:
+          type: string
+        minutes:
+          type: integer
+    SpreadsheetLink:
+      type: object
+      required: [kind, ref, project]
+      properties:
+        kind:
+          type: string
+          enum: [project, issue, activity]
+        ref:
+          type: string
+          minLength: 1
+          maxLength: 255
+          description: Chave do projeto do Jira, chave da issue ou id da atividade
+        project:
+          type: string
+          nullable: true
+          description: Nome do projeto na planilha, como em `projects`
     HoursReport:
       type: object
       required: [from, to, groupBy, scope, totalMinutes, entryCount, rows]

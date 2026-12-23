@@ -28,6 +28,7 @@ Este repositório é um monorepo:
 | `docs/jira.md` | Conexão com o Jira Cloud, tokens e como criar o app na Atlassian |
 | `docs/timer.md` | Timer de play e pause: rotas, eventos em tempo real e timer esquecido |
 | `docs/calendario.md` | Calendário de lançamentos: semana, dia e lista, arrastar e fuso do perfil |
+| `docs/planilha.md` | Planilha de horas em Excel: modelo da pessoa, regras de preenchimento e cálculos |
 | `docs/outlook.md` | Sugestões do Outlook: conectar a agenda, delta e webhook do Graph |
 
 ## Começando com Docker (recomendado)

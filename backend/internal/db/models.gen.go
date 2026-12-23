@@ -175,6 +175,22 @@ type Session struct {
 	ExpiresAt  time.Time
 }
 
+type SpreadsheetLink struct {
+	UserID      uuid.UUID
+	Kind        string
+	Ref         string
+	ProjectName string
+	UpdatedAt   time.Time
+}
+
+type SpreadsheetTemplate struct {
+	UserID         uuid.UUID
+	OrganizationID uuid.UUID
+	FileName       string
+	Content        []byte
+	UploadedAt     time.Time
+}
+
 type Team struct {
 	ID             uuid.UUID
 	OrganizationID uuid.UUID

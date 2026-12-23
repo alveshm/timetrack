@@ -16,6 +16,7 @@ import { Sidebar } from "./layout/Sidebar";
 import { useTheme } from "./layout/theme";
 import { WorklogSummaryCard } from "./worklogs/WorklogSync";
 import { HoursReport } from "./reports/HoursReport";
+import { HoursSpreadsheet } from "./reports/HoursSpreadsheet";
 import { usePath } from "./navigation";
 import { SystemStatus } from "./SystemStatus";
 import { TimesheetsPage } from "./timesheets/TimesheetsPage";
@@ -65,8 +66,12 @@ function Page({ page, api, me }: { page: PageId; api: ApiClient; me: Me }) {
     case "reports":
       return (
         <>
-          <PageHeader title="Relatórios" subtitle="Horas por projeto, épico, issue ou pessoa, com exportação em CSV." />
+          <PageHeader
+            title="Relatórios"
+            subtitle="Horas por projeto, épico, issue ou pessoa, com exportação em CSV, e a sua planilha de horas em Excel."
+          />
           <HoursReport api={api} />
+          <HoursSpreadsheet api={api} />
         </>
       );
     case "connections":

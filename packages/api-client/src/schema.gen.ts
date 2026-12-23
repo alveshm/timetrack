@@ -353,6 +353,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spreadsheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Modelo da planilha de horas da pessoa e o que falta para gerar
+         * @description Devolve o modelo guardado, os meses que ele tem, os projetos da lista
+         *     dele e de onde vêm as horas da pessoa nesses meses (`sources`), com o
+         *     projeto da planilha escolhido para cada origem. Sem modelo, `template`
+         *     vem nulo e as listas vazias. Cada pessoa só vê o próprio modelo.
+         *
+         */
+        get: operations["getSpreadsheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spreadsheet/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Guarda (ou troca) o modelo da pessoa
+         * @description O corpo é o arquivo `.xlsx`, de até 4 MB. O modelo precisa ter ao menos
+         *     uma aba de mês (`AGOSTO`, `SETEMBRO`...) com as colunas Status, Data,
+         *     Entrada e Saída da manhã e da tarde, os totais, Projeto e Observação.
+         *     As ligações com projetos já feitas continuam valendo.
+         *
+         */
+        put: operations["putSpreadsheetTemplate"];
+        post?: never;
+        /** Apaga o modelo da pessoa */
+        delete: operations["deleteSpreadsheetTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spreadsheet/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Escolhe o projeto da planilha para uma origem das horas
+         * @description Liga um projeto do Jira, uma issue ou uma atividade interna a um projeto
+         *     da lista do modelo. A ligação de uma issue vale mais que a do projeto
+         *     dela. `project` vazio desfaz a ligação.
+         *
+         */
+        put: operations["putSpreadsheetLink"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spreadsheet/file.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Gera a planilha preenchida
+         * @description Devolve o modelo com as horas da pessoa nos meses pedidos. As outras
+         *     abas saem como estão no modelo, e as fórmulas são as dele. As regras de
+         *     preenchimento estão em docs/planilha.md. Lançamentos excluídos e o timer
+         *     rodando não entram.
+         *
+         */
+        get: operations["exportSpreadsheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/integrations/jira": {
         parameters: {
             query?: never;
@@ -1379,6 +1475,76 @@ export interface components {
          * @enum {string}
          */
         ReportScope: "self" | "teams" | "organization";
+        Spreadsheet: {
+            template: components["schemas"]["SpreadsheetTemplate"] | null;
+            months: components["schemas"]["SpreadsheetMonth"][];
+            projects: components["schemas"]["SpreadsheetProject"][];
+            sources: components["schemas"]["SpreadsheetSource"][];
+            /** @description Ligações feitas pela pessoa que valem no modelo atual. */
+            links: components["schemas"]["SpreadsheetLink"][];
+        };
+        SpreadsheetTemplate: {
+            fileName: string;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        SpreadsheetMonth: {
+            /**
+             * @description AAAA-MM
+             * @example 2026-12
+             */
+            month: string;
+            /**
+             * @description Nome da aba
+             * @example DEZEMBRO
+             */
+            sheet: string;
+            /** @description Minutos lançados no sistema que vão para esta aba */
+            systemMinutes: number;
+            /** @description Minutos que já estão preenchidos no modelo */
+            templateMinutes: number;
+        };
+        SpreadsheetProject: {
+            name: string;
+            /** @description Falso quando o projeto está na lista suspensa, mas o painel do
+             *     modelo não o soma.
+             *      */
+            inPanel: boolean;
+        };
+        /** @description Uma issue ou atividade interna com horas nos meses do modelo. */
+        SpreadsheetSource: {
+            issue?: components["schemas"]["SpreadsheetSourceIssue"];
+            activity?: components["schemas"]["TimeEntryActivity"];
+            minutes: components["schemas"]["SpreadsheetSourceMinutes"][];
+            /** @description Projeto da planilha que recebe as horas; ausente se falta escolher */
+            project?: string;
+            /**
+             * @description De onde veio a escolha: ligação da issue, do projeto do Jira ou da
+             *     atividade, ou `name` quando o nome do épico, do projeto do Jira ou
+             *     da atividade é igual ao de um projeto da planilha.
+             *
+             * @enum {string}
+             */
+            via?: "issue" | "project" | "activity" | "name";
+        };
+        SpreadsheetSourceIssue: {
+            key: string;
+            summary: string;
+            projectKey: string;
+            projectName: string;
+        };
+        SpreadsheetSourceMinutes: {
+            month: string;
+            minutes: number;
+        };
+        SpreadsheetLink: {
+            /** @enum {string} */
+            kind: "project" | "issue" | "activity";
+            /** @description Chave do projeto do Jira, chave da issue ou id da atividade */
+            ref: string;
+            /** @description Nome do projeto na planilha, como em `projects` */
+            project: string | null;
+        };
         HoursReport: {
             /** Format: date-time */
             from: string;
@@ -2273,6 +2439,144 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getSpreadsheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Situação da planilha */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spreadsheet"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    putSpreadsheetTemplate: {
+        parameters: {
+            query: {
+                /** @description Nome do arquivo; a planilha gerada sai com o mesmo nome. */
+                fileName: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+            };
+        };
+        responses: {
+            /** @description Modelo guardado */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Spreadsheet"];
+                };
+            };
+            /** @description `invalid_template`: o arquivo não serve de modelo (a mensagem diz o motivo) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+        };
+    };
+    deleteSpreadsheetTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Apagado (ou já não existia) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+        };
+    };
+    putSpreadsheetLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpreadsheetLink"];
+            };
+        };
+        responses: {
+            /** @description Ligação gravada */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["CSRFRejected"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    exportSpreadsheet: {
+        parameters: {
+            query: {
+                /**
+                 * @description Meses a preencher (`AAAA-MM`), entre os que o modelo tem.
+                 * @example [
+                 *       "2026-12"
+                 *     ]
+                 */
+                month: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Planilha preenchida */
+            200: {
+                headers: {
+                    /** @description Nome do arquivo, igual ao do modelo */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
         };
     };
     getJiraConnection: {
