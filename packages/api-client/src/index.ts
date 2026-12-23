@@ -36,6 +36,10 @@ export type HoursReport = components["schemas"]["HoursReport"];
 export type HoursReportRow = components["schemas"]["HoursReportRow"];
 export type ReportDimension = components["schemas"]["ReportDimension"];
 export type ReportScope = components["schemas"]["ReportScope"];
+export type Spreadsheet = components["schemas"]["Spreadsheet"];
+export type SpreadsheetMonth = components["schemas"]["SpreadsheetMonth"];
+export type SpreadsheetSource = components["schemas"]["SpreadsheetSource"];
+export type SpreadsheetLink = components["schemas"]["SpreadsheetLink"];
 export type OutlookConnection = components["schemas"]["OutlookConnection"];
 export type CalendarSuggestion = components["schemas"]["CalendarSuggestion"];
 

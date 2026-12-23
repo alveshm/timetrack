@@ -189,7 +189,9 @@ func (p *person) do(method, path string, body any, header map[string]string) res
 	t := p.app.t
 	t.Helper()
 	var rd io.Reader
-	if body != nil {
+	if raw, ok := body.([]byte); ok { // arquivo; o Content-Type vem em header
+		rd = bytes.NewReader(raw)
+	} else if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
 			t.Fatal(err)

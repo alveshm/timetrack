@@ -5,6 +5,8 @@ semana, semana passada, este mês, mês passado ou datas livres) e o
 agrupamento, veja os totais e baixe o CSV. O período vale da meia-noite do
 primeiro dia até o fim do último, no fuso do navegador.
 
+A planilha de horas em Excel, na mesma tela, está em [planilha.md](planilha.md).
+
 ## API
 
 | Rota | Para quê |

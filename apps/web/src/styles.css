@@ -1530,6 +1530,54 @@ label.checkbox {
   margin-bottom: 16px;
 }
 
+.spreadsheet-file,
+.spreadsheet-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.spreadsheet-group {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.spreadsheet-group summary {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.spreadsheet-group details .spreadsheet-row {
+  padding: 6px 0 6px 16px;
+  font-size: 0.92rem;
+}
+
+.spreadsheet-row > span {
+  flex: 1 1 16rem;
+}
+
+.spreadsheet-row select {
+  flex: 0 1 22rem;
+  width: 22rem;
+  max-width: 100%;
+}
+
+.spreadsheet-group + p,
+.spreadsheet > .actions {
+  margin-top: 16px;
+}
+
+.spreadsheet .check {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+}
+
 /* ---------- Calendário ---------- */
 
 .calendar-layout {
